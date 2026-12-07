@@ -1,4 +1,5 @@
 import logging
+from datetime import date
 
 import requests
 from requests import Response
@@ -90,11 +91,18 @@ class PlexAPIRequester:
         return response.status_code == 200
 
     def update_release_date(self, id: int, release_date: str) -> bool:
-        """Update the release date for a movie."""
+        """Update a movie's release date and displayed year together."""
+        try:
+            release_year = date.fromisoformat(release_date).year
+        except ValueError:
+            logger.warning("Invalid Plex release date for movie %s: %r", id, release_date)
+            return False
+
         endpoint = f"library/metadata/{id}"
         params = {
             "originallyAvailableAt.value": release_date,
             "originallyAvailableAt.locked": 1,
+            "year.value": release_year,
         }
 
         response = self.put(endpoint, params)
