@@ -39,7 +39,9 @@ class AgentSearchEngine(SearchEngine):
         timeout_s: float = 20.0,
     ) -> None:
         if not all(value and value.strip() for value in (api_key, project_id, app_id)):
-            raise ValueError("Agent Search API key, project ID, and app ID are required.")
+            raise ValueError(
+                "Agent Search API key, project ID, and app ID are required."
+            )
         self.scorer = scorer
         self.http = SearchHTTPClient(self.name, session, min_interval_s)
         self.timeout_s = timeout_s
@@ -48,12 +50,13 @@ class AgentSearchEngine(SearchEngine):
             f"projects/{project_id}/locations/global/collections/default_collection"
             f"/engines/{app_id}/servingConfigs/default_search"
         )
-        self.endpoint = (
-            f"https://discoveryengine.googleapis.com/v1/{self.serving_config}:searchLite"
-        )
+        self.endpoint = f"https://discoveryengine.googleapis.com/v1/{self.serving_config}:searchLite"
 
     def query(
-        self, target: Target, usage: SearchUsage | None = None, *,
+        self,
+        target: Target,
+        usage: SearchUsage | None = None,
+        *,
         apple_provider: AppleProvider | None = None,
     ) -> dict[str, AppleTVItem | None]:
         if apple_provider is None:
@@ -64,8 +67,12 @@ class AgentSearchEngine(SearchEngine):
         for country, candidates in self._search_candidates_by_country(target, usage):
             errors_before = len(usage.errors)
             item = self.scorer.best_match(
-                self._enrich_candidates(candidates, target, country, apple_provider, usage),
-                target, country, stop_at_strong_score=True,
+                self._enrich_candidates(
+                    candidates, target, country, apple_provider, usage
+                ),
+                target,
+                country,
+                stop_at_strong_score=True,
             )
             if item is None:
                 if len(usage.errors) == errors_before:
@@ -80,15 +87,24 @@ class AgentSearchEngine(SearchEngine):
         return matches
 
     def _enrich_candidates(
-        self, candidates: list[AppleTVItem], target: Target, country: str,
-        apple_provider: AppleProvider, usage: SearchUsage,
+        self,
+        candidates: list[AppleTVItem],
+        target: Target,
+        country: str,
+        apple_provider: AppleProvider,
+        usage: SearchUsage,
     ) -> Iterator[AppleTVItem]:
-        for url, candidate in islice(self._iter_exact_title_matches(candidates, target, country), 3):
+        for url, candidate in islice(
+            self._iter_exact_title_matches(candidates, target, country), 3
+        ):
             item = apple_provider.enrich(replace(candidate, url=url), usage)
             if item is not None:
-                logger.debug(
+                logger.info(
                     "Enriched candidate title=%r year=%s directors=%s country=%s",
-                    item.title, item.release_year, item.directors, country,
+                    item.title,
+                    item.release_year,
+                    item.directors,
+                    country,
                 )
                 yield item
 
@@ -120,8 +136,11 @@ class AgentSearchEngine(SearchEngine):
             payload = self.http.request_json(
                 usage,
                 lambda: self.http.session.post(
-                    self.endpoint, headers={"X-Goog-Api-Key": self.api_key},
-                    json=body, timeout=self.timeout_s, allow_redirects=False,
+                    self.endpoint,
+                    headers={"X-Goog-Api-Key": self.api_key},
+                    json=body,
+                    timeout=self.timeout_s,
+                    allow_redirects=False,
                 ),
                 scope=country,
             )
@@ -134,7 +153,9 @@ class AgentSearchEngine(SearchEngine):
                 continue
 
             for candidate in candidates:
-                logger.debug("Found candidate title=%r country=%s", candidate.title, country)
+                logger.info(
+                    "Found candidate title=%r country=%s", candidate.title, country
+                )
             yield country, candidates
 
     @staticmethod

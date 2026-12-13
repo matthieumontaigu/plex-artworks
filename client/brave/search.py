@@ -60,7 +60,10 @@ class BraveSearchEngine(SearchEngine):
         return " OR ".join(phrases)
 
     def query(
-        self, target: Target, usage: SearchUsage | None = None, *,
+        self,
+        target: Target,
+        usage: SearchUsage | None = None,
+        *,
         apple_provider: AppleProvider | None = None,
     ) -> dict[str, AppleTVItem | None]:
         usage = usage if usage is not None else SearchUsage()
@@ -74,7 +77,9 @@ class BraveSearchEngine(SearchEngine):
         if payload is None:
             return {}
 
-        candidates_by_country = self._parse_candidates(payload, countries, target.entity, usage)
+        candidates_by_country = self._parse_candidates(
+            payload, countries, target.entity, usage
+        )
         if candidates_by_country is None:
             return {}
 
@@ -83,7 +88,9 @@ class BraveSearchEngine(SearchEngine):
     def _request_candidates(
         self, target: Target, countries: tuple[str, ...], usage: SearchUsage
     ) -> dict | None:
-        query = self._build_query(target.localized_titles[country] for country in countries)
+        query = self._build_query(
+            target.localized_titles[country] for country in countries
+        )
         if not query:
             return None
         if len(query) > 600 or len(query.split()) > 75:
@@ -106,8 +113,11 @@ class BraveSearchEngine(SearchEngine):
         return self.http.request_json(
             usage,
             lambda: self.http.session.get(
-                ENDPOINT, headers={"X-Subscription-Token": self.api_key},
-                params=params, timeout=self.timeout_s, allow_redirects=False,
+                ENDPOINT,
+                headers={"X-Subscription-Token": self.api_key},
+                params=params,
+                timeout=self.timeout_s,
+                allow_redirects=False,
             ),
             scope=",".join(countries),
         )
@@ -132,9 +142,13 @@ class BraveSearchEngine(SearchEngine):
             if item is None:
                 continue
             country = candidate_country(item.url, entity)
-            logger.debug(
+            logger.info(
                 "Candidate #%d title=%r year=%s directors=%s country=%s",
-                position, item.title, item.release_year, item.directors, country,
+                position,
+                item.title,
+                item.release_year,
+                item.directors,
+                country,
             )
             if country in candidates_by_country:
                 candidates_by_country[country].append(item)
@@ -146,5 +160,7 @@ class BraveSearchEngine(SearchEngine):
         matches: dict[str, AppleTVItem | None] = {}
         for country, candidates in candidates_by_country.items():
             item = self.scorer.best_match(candidates, target, country)
-            matches[country] = replace(item, url=normalize_url(item.url)) if item else None
+            matches[country] = (
+                replace(item, url=normalize_url(item.url)) if item else None
+            )
         return matches
