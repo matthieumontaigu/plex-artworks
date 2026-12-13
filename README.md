@@ -114,6 +114,29 @@ Apple TV artwork extraction fills all three slots on the item, recording absent 
 - **Brave** requires a Web Search API key. [Brave setup](https://api-dashboard.search.brave.com/documentation/quickstart)
 - **Agent Search** requires a global Site search app with Enterprise features enabled and one Basic website data store covering `tv.apple.com/*`. Turn off generative responses and advanced website indexing. Enable the Discovery Engine API and restrict the API key to it. Use the Cloud project ID and the search app ID for the `default_search:searchLite` endpoint. [App setup](https://docs.cloud.google.com/generative-ai-app-builder/docs/create-engine-es) · [SearchLite API](https://docs.cloud.google.com/generative-ai-app-builder/docs/reference/rest/v1/projects.locations.collections.engines.servingConfigs/searchLite)
 
+### Run a read-only comparison
+
+The comparison runs each engine independently on the same movies. It contacts the search providers and Apple TV without connecting to Plex. Create a `targets.json` array with the preferred storefront and a title per storefront.
+
+```json
+[
+  {
+    "country": "fr",
+    "localized_titles": {"fr": "Le Prestige", "us": "The Prestige"},
+    "directors": ["Christopher Nolan"],
+    "year": 2006
+  }
+]
+```
+
+`directors` is optional and `entity` defaults to `movie`. A single-storefront entry can use `title` and `country`.
+
+```bash
+python -m tools.compare_artwork_search --config-path config.json --targets-path targets.json > comparison.json
+```
+
+The report shows matches by storefront, artwork completeness, logical search queries, search HTTP attempts, and Apple title and crew pages fetched. A storefront mapped to `null` had no validated match. Storefronts skipped after early completion or affected by a search error may be omitted. The command keeps results from both engines and exits with status 1 when an error is reported.
+
 ## Updating one Plex item from Apple TV
 
 `tools/plex_updater.py` provides a small CLI with two subcommands:
