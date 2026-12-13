@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import logging
 import time
+from itertools import chain
 from typing import TYPE_CHECKING
+
+from services.search_quota import SearchQuota, search_quota_scope
 
 if TYPE_CHECKING:
     from client.plex.manager import PlexManager
@@ -29,8 +32,9 @@ class MissingArtworksTask:
         artworks_updater: ArtworksUpdater,
         missing_artworks_cache: MoviesCache,
         sleep_interval: float = 1.0,
-        search_quota: int = 100,
         recent_threshold_days: int = 7,
+        *,
+        search_quota: SearchQuota,
     ) -> None:
         self.plex_manager = plex_manager
         self.artworks_updater = artworks_updater
@@ -40,7 +44,7 @@ class MissingArtworksTask:
 
         self.cache = missing_artworks_cache
 
-    def _process_movie(self, movie: Movie, now: float, to_remove: list[Movie]) -> int:
+    def _process_movie(self, movie: Movie, now: float, to_remove: list[Movie]) -> None:
         current_artworks = movie.get("artworks")
         status, new_artworks, search_count = self.artworks_updater.update(
             movie, current_artworks
@@ -62,7 +66,6 @@ class MissingArtworksTask:
             logger.info(f"\u26a0 Incomplete artworks remain for {movie['title']}")
 
         time.sleep(self.sleep_interval)
-        return search_count
 
     def run(self) -> None:
         self.cache.load()
@@ -81,55 +84,32 @@ class MissingArtworksTask:
         )
 
         to_remove = []
-        quota_used = 0
-
         logger.info(
-            f"Missing artworks: {len(recent)} recent, {len(backlog)} backlog "
-            f"(quota: {self.search_quota})"
+            "Missing artworks: %d recent, %d backlog (search requests remaining: %s)",
+            len(recent),
+            len(backlog),
+            self.search_quota.remaining(),
         )
 
-        for plex_movie_id, movie in recent:
-            if not self.plex_manager.exists(plex_movie_id):
-                to_remove.append(movie)
-                continue
-
-            if (
-                quota_used >= self.search_quota
-                and movie.get("apple_tv_url")
-                and self.artworks_updater.has_preferred_apple_url(movie)
-            ):
-                logger.debug("Deferred cached Apple TV retry for %r because the quota is exhausted", movie["title"])
-                continue
-
-            quota_used += self._process_movie(movie, now, to_remove)
-
-        if quota_used > self.search_quota:
-            logger.warning(
-                f"Recent movies exceeded search quota "
-                f"({quota_used}/{self.search_quota} search queries used)"
-            )
-
-        quota_remaining = self.search_quota - quota_used
         deferred = 0
-
-        for plex_movie_id, movie in backlog:
-            if not self.plex_manager.exists(plex_movie_id):
-                to_remove.append(movie)
-                continue
-
-            if quota_remaining <= 0:
-                deferred += 1
-                continue
-
-            search_count = self._process_movie(movie, now, to_remove)
-            quota_used += search_count
-            quota_remaining -= search_count
+        with search_quota_scope(self.search_quota, "missing_artworks"):
+            for plex_movie_id, movie in chain(recent, backlog):
+                if not self.plex_manager.exists(plex_movie_id):
+                    to_remove.append(movie)
+                    continue
+                if not all(self.search_quota.remaining().values()):
+                    deferred += 1
+                    continue
+                self._process_movie(movie, now, to_remove)
 
         if deferred:
             logger.info(
-                f"⏭ {deferred} backlog movie(s) deferred to next run "
-                f"(quota exhausted: {quota_used}/{self.search_quota} search queries)"
+                "Deferred %d movie(s) after reaching a search limit (requests remaining: %s)",
+                deferred,
+                self.search_quota.remaining(),
             )
 
         self.cache.remove_all(to_remove)
         self.cache.save()
+        self.search_quota.flush()
+        logger.info("Reset shared search quota after the missing-artwork run")

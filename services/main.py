@@ -1,4 +1,6 @@
 import argparse
+import sqlite3
+from pathlib import Path
 from typing import NotRequired, TypedDict, cast
 
 from client.apple_tv.scoring import AppleTVScorer
@@ -15,6 +17,7 @@ from services.provider.apple import AppleProvider
 from services.provider.logo.tmdb import TMDBLogoProvider
 from services.scheduler.schedules import get_schedule_from_config
 from services.scheduler.task_scheduler import TaskSchedulerService
+from services.search_quota import SearchQuota
 from services.tasks.artworks_reverter_task import ArtworksReverterTask
 from services.tasks.missing_artworks_task import MissingArtworksTask
 from services.tasks.recently_added_task import RecentlyAddedTask
@@ -57,8 +60,13 @@ class ArtworksConfig(TypedDict):
 
 
 class MissingArtworksTaskConfig(TypedDict):
-    search_quota: int
     recent_threshold_days: int
+
+
+class SearchQuotaConfig(TypedDict, total=False):
+    brave: int
+    agent_search: int
+    path: str
 
 
 class ScheduleConfig(TypedDict):
@@ -84,6 +92,7 @@ class Config(TypedDict):
     agent_search: NotRequired[dict[str, str]]
     artworks: ArtworksConfig
     missing_artworks_task: MissingArtworksTaskConfig
+    search_quota: NotRequired[SearchQuotaConfig]
     schedules: dict[str, ScheduleConfig]
     cache: CacheConfig
     log: LogConfig
@@ -102,6 +111,7 @@ if __name__ == "__main__":
     config = cast(Config, load_json_file(config_path))
 
     retriever_config = config["artworks"]["retriever"]
+    cache_path = config["cache"]["cache_path"]
     try:
         apple_provider = AppleProvider(**config.get("apple_tv", {}))
         storefronts = parse_storefronts(retriever_config["countries"])
@@ -114,7 +124,13 @@ if __name__ == "__main__":
             build_search_engine(secondary_name, config, storefronts, scorer)
             if secondary_name else None
         )
-    except (ValueError, KeyError, TypeError) as error:
+        quota_config = config.get("search_quota", {})
+        search_quota = SearchQuota(
+            quota_config.get("path", Path(cache_path) / "search_quota.sqlite3"),
+            brave=quota_config.get("brave", 33),
+            agent_search=quota_config.get("agent_search", 100),
+        )
+    except (ValueError, KeyError, TypeError, OSError, sqlite3.Error) as error:
         parser.error(str(error))
 
     log_config = config["log"]
@@ -130,7 +146,6 @@ if __name__ == "__main__":
     sleep_interval = artworks_config.get("movies_sleep_interval", 1.0)
 
     missing_artworks_task_config = config["missing_artworks_task"]
-    search_quota = missing_artworks_task_config["search_quota"]
     recent_threshold_days = missing_artworks_task_config["recent_threshold_days"]
 
     selector_config = artworks_config["selector"]
@@ -155,7 +170,6 @@ if __name__ == "__main__":
     metadata_updater = MetadataUpdater(plex_manager, localizer)
 
     cache_config = config["cache"]
-    cache_path = cache_config["cache_path"]
     retention_days = cache_config.get("retention_days", 0)
     retention_seconds = retention_days * 86400
 
@@ -169,6 +183,7 @@ if __name__ == "__main__":
         recently_added_cache,
         missing_artworks_cache,
         sleep_interval,
+        search_quota=search_quota,
     )
 
     missing_artworks_task = MissingArtworksTask(
@@ -176,8 +191,8 @@ if __name__ == "__main__":
         artworks_updater,
         missing_artworks_cache,
         sleep_interval,
-        search_quota,
         recent_threshold_days,
+        search_quota=search_quota,
     )
 
     reverter_config = artworks_config["reverter"]

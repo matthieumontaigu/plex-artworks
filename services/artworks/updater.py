@@ -45,10 +45,6 @@ class ArtworksUpdater:
         selected_artworks = self.selector.select(artworks, movie)
         return selected_artworks, search_count
 
-    def has_preferred_apple_url(self, movie: Movie) -> bool:
-        url = movie.get("apple_tv_url")
-        return bool(url and self.retriever.is_preferred_apple_url(url))
-
     def update(
         self, movie: Movie, current_artworks: Artworks | None
     ) -> tuple[str, Artworks, int]:

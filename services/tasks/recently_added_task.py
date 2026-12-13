@@ -4,6 +4,8 @@ import logging
 import time
 from typing import TYPE_CHECKING
 
+from services.search_quota import SearchQuota, search_quota_scope
+
 if TYPE_CHECKING:
     from client.plex.manager import PlexManager
     from models.movie import Movie
@@ -32,6 +34,8 @@ class RecentlyAddedTask:
         recently_added_cache: MoviesCache,
         missing_artworks_cache: MoviesCache,
         sleep_interval: float = 1.0,
+        *,
+        search_quota: SearchQuota | None = None,
     ) -> None:
         self.plex_manager = plex_manager
         self.artworks_updater = artworks_updater
@@ -39,6 +43,7 @@ class RecentlyAddedTask:
         self.metadata_updater = metadata_updater
         self.recent_cache = recently_added_cache
         self.missing_cache = missing_artworks_cache
+        self.search_quota = search_quota
 
     def run(self) -> None:
         self.recent_cache.load()
@@ -49,13 +54,14 @@ class RecentlyAddedTask:
             logger.info("No recently added movies found.")
             return
 
-        for movie in recently_added_movies:
-            if movie in self.recent_cache:
-                continue
+        with search_quota_scope(self.search_quota, "recently_added"):
+            for movie in recently_added_movies:
+                if movie in self.recent_cache:
+                    continue
 
-            self.process_movie(movie)
+                self.process_movie(movie)
 
-            time.sleep(self.sleep_interval)
+                time.sleep(self.sleep_interval)
 
         # Trim cache so only the most recent movies remain relevant
         last_movie = recently_added_movies[-1]

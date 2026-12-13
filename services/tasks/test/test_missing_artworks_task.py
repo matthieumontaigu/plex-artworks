@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, Mock, call, patch
 
+from services.search_quota import SearchQuota, record_search_success
 from services.tasks.missing_artworks_task import MissingArtworksTask
 
 # Fixed timestamps used across all tests
@@ -13,6 +16,7 @@ _OLD_DATE = _NOW - 30 * 86400  # 30 days ago → backlog
 
 
 def _make_task(
+    test_case,
     plex_manager,
     artworks_updater,
     cache,
@@ -20,12 +24,25 @@ def _make_task(
     search_quota: int = 100,
     recent_threshold_days: int = _RECENT_THRESHOLD_DAYS,
 ) -> MissingArtworksTask:
+    directory = TemporaryDirectory()
+    test_case.addCleanup(directory.cleanup)
+    quota = SearchQuota(Path(directory.name) / "quota.sqlite3", brave=search_quota)
+    results = artworks_updater.update.side_effect
+
+    def update(movie, current_artworks):
+        result = next(results) if results is not None else artworks_updater.update.return_value
+        # Simulate the transport recording successful requests during the update.
+        for _ in range(result[2]):
+            record_search_success("brave")
+        return result
+
+    artworks_updater.update.side_effect = update
     return MissingArtworksTask(
         plex_manager=plex_manager,
         artworks_updater=artworks_updater,
         missing_artworks_cache=cache,
         sleep_interval=0.0,
-        search_quota=search_quota,
+        search_quota=quota,
         recent_threshold_days=recent_threshold_days,
     )
 
@@ -93,7 +110,7 @@ class TestMissingArtworksTaskStatusHandling(unittest.TestCase):
             ("empty_artworks", None, 2),  # Movie 6 → keep, no artworks
         ]
 
-        task = _make_task(plex_manager, artworks_updater, cache)
+        task = _make_task(self, plex_manager, artworks_updater, cache)
 
         # --- act -------------------------------------------------------------
         task.run()
@@ -145,22 +162,20 @@ class TestMissingArtworksTaskQuota(unittest.TestCase):
                 plex_manager = Mock()
                 plex_manager.exists.return_value = True
                 artworks_updater = Mock()
-                artworks_updater.has_preferred_apple_url.return_value = True
                 movie = {
                     "title": "Cached", "id": 1, "added_date": added_date,
                     "apple_tv_url": "https://tv.apple.com/fr/movie/example/umc.cmc.example",
                 }
                 cache = _make_cache({1: movie})
 
-                _make_task(plex_manager, artworks_updater, cache, search_quota=0).run()
+                _make_task(self, plex_manager, artworks_updater, cache, search_quota=0).run()
 
                 artworks_updater.update.assert_not_called()
                 self.assertNotIn("last_checked_date", movie)
 
     @patch("services.tasks.missing_artworks_task.time.sleep", return_value=None)
     @patch("services.tasks.missing_artworks_task.time.time", return_value=float(_NOW))
-    def test_recent_movies_processed_regardless_of_quota(self, _mock_time, _mock_sleep):
-        """Recent movies are always processed even when quota is 0."""
+    def test_recent_movies_in_missing_artworks_task_are_also_deferred(self, _mock_time, _mock_sleep):
         plex_manager = Mock()
         artworks_updater = Mock()
 
@@ -170,10 +185,10 @@ class TestMissingArtworksTaskQuota(unittest.TestCase):
         plex_manager.exists.return_value = True
         artworks_updater.update.return_value = ("success", None, 5)
 
-        task = _make_task(plex_manager, artworks_updater, cache, search_quota=0)
+        task = _make_task(self, plex_manager, artworks_updater, cache, search_quota=0)
         task.run()
 
-        artworks_updater.update.assert_called_once()
+        artworks_updater.update.assert_not_called()
 
     @patch("services.tasks.missing_artworks_task.time.sleep", return_value=None)
     @patch("services.tasks.missing_artworks_task.time.time", return_value=float(_NOW))
@@ -191,7 +206,7 @@ class TestMissingArtworksTaskQuota(unittest.TestCase):
         plex_manager.exists.return_value = True
         artworks_updater.update.return_value = ("success", None, 3)
 
-        task = _make_task(plex_manager, artworks_updater, cache, search_quota=10)
+        task = _make_task(self, plex_manager, artworks_updater, cache, search_quota=10)
         task.run()
 
         self.assertEqual(artworks_updater.update.call_count, 2)
@@ -211,13 +226,10 @@ class TestMissingArtworksTaskQuota(unittest.TestCase):
             }
         )
         plex_manager.exists.return_value = True
-        # Each movie costs 4 searches; quota=5 → movies start while quota_remaining > 0
-        # Movie 1: remaining=5 → process, cost 4 → remaining=1
-        # Movie 2: remaining=1 → process, cost 4 → remaining=-3
-        # Movie 3: remaining=-3 → deferred
+        # Movies 1 and 2 can each finish four requests. Movie 3 is deferred.
         artworks_updater.update.return_value = ("success", None, 4)
 
-        task = _make_task(plex_manager, artworks_updater, cache, search_quota=5)
+        task = _make_task(self, plex_manager, artworks_updater, cache, search_quota=5)
         task.run()
 
         self.assertEqual(artworks_updater.update.call_count, 2)
@@ -254,7 +266,7 @@ class TestMissingArtworksTaskQuota(unittest.TestCase):
         # quota=4, each call costs 2 → only 2 movies processed
         artworks_updater.update.return_value = ("empty_artworks", None, 2)
 
-        task = _make_task(plex_manager, artworks_updater, cache, search_quota=4)
+        task = _make_task(self, plex_manager, artworks_updater, cache, search_quota=4)
         task.run()
 
         # Expected order: B (key=0), C (key=_NOW-200), A (key=_NOW-100)
@@ -276,7 +288,7 @@ class TestMissingArtworksTaskQuota(unittest.TestCase):
         plex_manager.exists.return_value = True
         artworks_updater.update.return_value = ("unchanged_artworks", None, 1)
 
-        task = _make_task(plex_manager, artworks_updater, cache)
+        task = _make_task(self, plex_manager, artworks_updater, cache)
         task.run()
 
         self.assertEqual(movie["last_checked_date"], _NOW)
@@ -307,7 +319,7 @@ class TestMissingArtworksTaskQuota(unittest.TestCase):
         # quota=3, first movie costs 5 → exhausts quota; second is skipped
         artworks_updater.update.return_value = ("empty_artworks", None, 5)
 
-        task = _make_task(plex_manager, artworks_updater, cache, search_quota=3)
+        task = _make_task(self, plex_manager, artworks_updater, cache, search_quota=3)
         task.run()
 
         movies = dict(cache.items.return_value)
@@ -331,7 +343,7 @@ class TestMissingArtworksTaskQuota(unittest.TestCase):
         plex_manager.exists.side_effect = [False, True]
         artworks_updater.update.return_value = ("empty_artworks", None, 1)
 
-        task = _make_task(plex_manager, artworks_updater, cache, search_quota=0)
+        task = _make_task(self, plex_manager, artworks_updater, cache, search_quota=0)
         task.run()
 
         removed_ids = [m["id"] for m in cache.remove_all.call_args[0][0]]
