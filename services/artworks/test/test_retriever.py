@@ -43,7 +43,8 @@ class TestArtworksRetriever(unittest.TestCase):
             "fr": match("fr", poster="fr-poster", background="fr-bg", logo=None),
             "us": match("us", poster="us-poster", logo="us-logo"),
         }
-        artworks, _ = self.retrieve(secondary=self.agent)
+        artworks, _, matched_url = self.retrieve(secondary=self.agent)
+        self.assertEqual(matched_url, self.brave.query.return_value["fr"].url)
         self.brave.query.assert_called_once()
         self.agent.query.assert_not_called()
         self.provider.get_artworks.assert_not_called()
@@ -74,8 +75,9 @@ class TestArtworksRetriever(unittest.TestCase):
 
         self.brave.query.side_effect = brave_query
         self.agent.query.side_effect = agent_query
-        artworks, count = self.retrieve(secondary=self.agent)
+        artworks, count, matched_url = self.retrieve(secondary=self.agent)
         self.assertEqual(count, 2)
+        self.assertEqual(matched_url, match("fr").url)
         self.assertEqual(artworks["poster"]["url"], "fr-poster")
         self.assertEqual(artworks["logo"]["url"], "us-logo")
         self.provider.get_artworks.assert_not_called()
@@ -130,7 +132,7 @@ class TestArtworksRetriever(unittest.TestCase):
         self.brave.query.return_value = {
             "fr": match("fr", poster="fr-poster", background=None, logo=None),
         }
-        artworks, _ = self.retrieve(primary=self.agent, secondary=self.brave)
+        artworks, _, _ = self.retrieve(primary=self.agent, secondary=self.brave)
         self.assertEqual([entry[0] for entry in ordered.mock_calls], ["agent", "brave"])
         self.assertEqual(self.brave.query.call_args.args[0].countries, ("fr",))
         self.assertEqual(artworks["poster"]["url"], "fr-poster")
@@ -143,9 +145,10 @@ class TestArtworksRetriever(unittest.TestCase):
 
         self.brave.query.side_effect = fail
         with self.assertLogs("services.artworks.retriever", level="WARNING") as logs:
-            artworks, _ = self.retrieve(secondary=self.agent)
+            artworks, _, matched_url = self.retrieve(secondary=self.agent)
         self.assertIn("HTTP 403", logs.output[0])
         self.assertTrue(all(value is None for value in artworks.values()))
+        self.assertIsNone(matched_url)
         self.agent.query.assert_not_called()
 
     def test_fallback_logo_and_selector_keep_poster_title_checks(self):
@@ -156,7 +159,7 @@ class TestArtworksRetriever(unittest.TestCase):
         logo_provider = Mock()
         logo_provider.name = "tmdb"
         logo_provider.get_logo.return_value = "fr-logo"
-        artworks, _ = self.retrieve(fallback_logo_provider=logo_provider)
+        artworks, _, _ = self.retrieve(fallback_logo_provider=logo_provider)
         logo_provider.get_logo.assert_called_once_with(1, "fr")
         self.assertEqual(artworks["fallback_logo"]["title"], "Exemple")
         self.assertEqual(ArtworksSelector(match_logo_poster=True).select(

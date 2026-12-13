@@ -14,4 +14,5 @@ class Movie(TypedDict):
     guid: str | None
     tmdb_id: int | None
     artworks: NotRequired[Artworks]
+    apple_tv_url: NotRequired[str]
     last_checked_date: NotRequired[int]

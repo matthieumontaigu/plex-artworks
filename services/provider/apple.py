@@ -133,6 +133,11 @@ class AppleProvider:
                     item.artworks[slot] = get_background_url(page)
                 else:
                     item.artworks[slot] = get_logo_url(page)
+            if page is not None and not item.title and any(item.artworks.values()):
+                attributes = parse_attributes(page)
+                title = attributes.get("name") if attributes else None
+                if isinstance(title, str) and title.strip():
+                    item.title = title
         finally:
             item.page = None
         return item.artworks
