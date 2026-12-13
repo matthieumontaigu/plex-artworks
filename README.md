@@ -114,6 +114,8 @@ Agent Search uses one query per storefront. It enriches and scores distinct exac
 
 Apple TV artwork extraction fills all three slots on the item, recording absent artwork as `None`. Agent Search and the retriever track which slots still need to be filled across storefronts. After the primary finishes, the retriever checks the first two configured storefronts and sends the secondary those where the primary found no match. Search errors appear separately in the logs.
 
+The missing-artwork cache retains the matched Apple TV movie URL when one is found. If that URL is from the first configured storefront, the task tries it before searching. A page that provides any artwork uses no search quota, and previously selected artwork can fill the remaining slots. An ineligible URL, an extraction failure, or a page with no artwork falls back to normal search. Cached URL retries are deferred when the search quota is exhausted.
+
 ### API setup
 
 - **Brave** requires a Web Search API key. [Brave setup](https://api-dashboard.search.brave.com/documentation/quickstart)

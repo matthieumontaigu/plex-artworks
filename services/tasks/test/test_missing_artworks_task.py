@@ -138,6 +138,25 @@ class TestMissingArtworksTaskStatusHandling(unittest.TestCase):
 class TestMissingArtworksTaskQuota(unittest.TestCase):
     """Quota-based prioritisation logic."""
 
+    @patch("services.tasks.missing_artworks_task.time.time", return_value=float(_NOW))
+    def test_defers_cached_url_retry_when_quota_is_exhausted(self, _mock_time):
+        for added_date in (_RECENT_DATE, _OLD_DATE):
+            with self.subTest(added_date=added_date):
+                plex_manager = Mock()
+                plex_manager.exists.return_value = True
+                artworks_updater = Mock()
+                artworks_updater.has_preferred_apple_url.return_value = True
+                movie = {
+                    "title": "Cached", "id": 1, "added_date": added_date,
+                    "apple_tv_url": "https://tv.apple.com/fr/movie/example/umc.cmc.example",
+                }
+                cache = _make_cache({1: movie})
+
+                _make_task(plex_manager, artworks_updater, cache, search_quota=0).run()
+
+                artworks_updater.update.assert_not_called()
+                self.assertNotIn("last_checked_date", movie)
+
     @patch("services.tasks.missing_artworks_task.time.sleep", return_value=None)
     @patch("services.tasks.missing_artworks_task.time.time", return_value=float(_NOW))
     def test_recent_movies_processed_regardless_of_quota(self, _mock_time, _mock_sleep):

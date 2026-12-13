@@ -93,6 +93,14 @@ class MissingArtworksTask:
                 to_remove.append(movie)
                 continue
 
+            if (
+                quota_used >= self.search_quota
+                and movie.get("apple_tv_url")
+                and self.artworks_updater.has_preferred_apple_url(movie)
+            ):
+                logger.debug("Deferred cached Apple TV retry for %r because the quota is exhausted", movie["title"])
+                continue
+
             quota_used += self._process_movie(movie, now, to_remove)
 
         if quota_used > self.search_quota:
