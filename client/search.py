@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 
 import requests
 
+from services.search_quota import record_search_success
+
 if TYPE_CHECKING:
     from client.apple_tv.item import AppleTVItem
     from models.target import Target
@@ -56,26 +58,35 @@ class SearchHTTPClient:
             usage.attempts[self.name] += 1
             try:
                 response = send()
-                if response.status_code in {429, 500, 502, 503, 504} and attempt < 3:
-                    time.sleep(backoff)
-                    backoff *= 1.6
-                    continue
-                response.raise_for_status()
-                payload = response.json()
-                if isinstance(payload, dict) and "error" not in payload:
-                    return payload
-                detail = "invalid search response"
+                retry = response.status_code in {429, 500, 502, 503, 504} and attempt < 3
+                if not retry:
+                    response.raise_for_status()
+                    payload = response.json()
+                    if (
+                        200 <= response.status_code < 300
+                        and isinstance(payload, dict)
+                        and "error" not in payload
+                    ):
+                        record_search_success(self.name)
+                        return payload
+                    detail = "invalid search response"
             except requests.HTTPError as error:
+                retry = False
                 detail = (
                     f"HTTP {error.response.status_code}"
                     if error.response is not None
                     else "HTTP error"
                 )
             except (requests.RequestException, ValueError) as error:
+                retry = False
                 detail = type(error).__name__
             finally:
                 self._last_call_ts = time.monotonic()
 
+            if retry:
+                time.sleep(backoff)
+                backoff *= 1.6
+                continue
             usage.errors.append(f"{self.name} ({scope}): {detail}")
             return None
         return None
