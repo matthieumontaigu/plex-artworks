@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import math
+import random
+import time
 from collections.abc import Callable
+from threading import Lock
 from urllib.parse import urlsplit
 
 import requests
@@ -20,20 +24,43 @@ class AppleProvider:
     name = "apple"
 
     def __init__(
-        self, fetch_page: Callable[[str], BeautifulSoup | None] | None = None
+        self, fetch_page: Callable[[str], BeautifulSoup | None] | None = None, *,
+        min_interval_s: float = 0.0, jitter_s: float = 0.0,
     ) -> None:
+        for name, value in (("min_interval_s", min_interval_s), ("jitter_s", jitter_s)):
+            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"Apple TV {name} must be a finite non-negative number of seconds.")
         self.fetch_page = fetch_page if fetch_page is not None else self._fetch_page
+        self.min_interval_s = min_interval_s
+        self.jitter_s = jitter_s
+        self._request_lock = Lock()
+        self._last_request_started_at: float | None = None
 
     @staticmethod
     def _fetch_page(url: str) -> BeautifulSoup | None:
         response = get_request(url, timeout=20, raise_on_http_error=True)
         return parse_html(response.text) if response is not None else None
 
+    def _wait_for_page_fetch(self) -> None:
+        if not (self.min_interval_s or self.jitter_s):
+            return
+
+        with self._request_lock:
+            if self._last_request_started_at is not None:
+                interval = self.min_interval_s
+                if self.jitter_s:
+                    interval += random.uniform(0.0, self.jitter_s)
+                elapsed = time.monotonic() - self._last_request_started_at
+                if interval > elapsed:
+                    time.sleep(interval - elapsed)
+            self._last_request_started_at = time.monotonic()
+
     def _get_page(
         self, url: str, usage: SearchUsage, *, is_crew: bool = False
     ) -> BeautifulSoup | None:
         if urlsplit(url).netloc != "tv.apple.com" or not url.startswith("https://"):
             return None
+        self._wait_for_page_fetch()
         if is_crew:
             usage.apple_crew_pages += 1
         else:

@@ -34,6 +34,11 @@ class TMDBConfig(TypedDict):
     api_token: str
 
 
+class AppleTVConfig(TypedDict, total=False):
+    min_interval_s: float
+    jitter_s: float
+
+
 class SelectorConfig(TypedDict):
     match_movie_title: bool
     match_logo_poster: bool
@@ -74,6 +79,7 @@ class LogConfig(TypedDict):
 class Config(TypedDict):
     plex: PlexConfig
     tmdb: TMDBConfig
+    apple_tv: NotRequired[AppleTVConfig]
     brave_search: NotRequired[dict[str, str]]
     agent_search: NotRequired[dict[str, str]]
     artworks: ArtworksConfig
@@ -97,6 +103,7 @@ if __name__ == "__main__":
 
     retriever_config = config["artworks"]["retriever"]
     try:
+        apple_provider = AppleProvider(**config.get("apple_tv", {}))
         storefronts = parse_storefronts(retriever_config["countries"])
         scorer = AppleTVScorer()
         primary_search = build_search_engine(
@@ -107,7 +114,7 @@ if __name__ == "__main__":
             build_search_engine(secondary_name, config, storefronts, scorer)
             if secondary_name else None
         )
-    except (ValueError, KeyError) as error:
+    except (ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
 
     log_config = config["log"]
@@ -129,7 +136,6 @@ if __name__ == "__main__":
     selector_config = artworks_config["selector"]
     artworks_selector = ArtworksSelector(**selector_config)
 
-    apple_provider = AppleProvider()
     localizer = Localizer(tmdb_requester)
     logo_provider = TMDBLogoProvider(tmdb_requester)
     artworks_retriever = ArtworksRetriever(

@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
 import requests
 
@@ -22,6 +22,58 @@ CREW_PAGE = """<a href="/us/movie/example/umc.cmc.example"><picture>
 
 
 class TestAppleProvider(unittest.TestCase):
+    def test_title_and_crew_fetches_share_interval_and_jitter(self):
+        now = 0.0
+        fetches = []
+
+        def sleep(delay):
+            nonlocal now
+            now += delay
+
+        def fetch(url):
+            fetches.append((url, now))
+            return parse_html(CREW_PAGE if url == CREW_URL else TITLE_PAGE)
+
+        provider = AppleProvider(fetch, min_interval_s=1.0, jitter_s=0.5)
+        item = AppleTVItem(URL)
+        usage = SearchUsage()
+        other_url = URL.replace("/us/", "/fr/")
+        with (
+            patch("services.provider.apple.time.monotonic", side_effect=lambda: now),
+            patch("services.provider.apple.time.sleep", side_effect=sleep) as sleeper,
+            patch("services.provider.apple.random.uniform", return_value=0.25) as uniform,
+        ):
+            provider.enrich(item, usage)
+            provider.get_artworks(item, usage)
+            provider.get_artworks(item, usage)
+            now += 0.5
+            provider.enrich(AppleTVItem(other_url), SearchUsage())
+            now += 5.0
+            provider.enrich(AppleTVItem(URL), SearchUsage())
+
+        self.assertEqual(fetches, [
+            (URL, 0.0), (CREW_URL, 1.25), (other_url, 2.5), (URL, 7.5),
+        ])
+        self.assertEqual(sleeper.call_args_list, [call(1.25), call(0.75)])
+        self.assertEqual(uniform.call_args_list, [call(0.0, 0.5)] * 3)
+        self.assertEqual((usage.apple_title_pages, usage.apple_crew_pages), (1, 1))
+
+    def test_failed_fetch_still_counts_toward_the_minimum_interval(self):
+        fetch = Mock(side_effect=requests.Timeout)
+        usage = SearchUsage()
+        provider = AppleProvider(fetch, min_interval_s=1.0)
+        with (
+            patch("services.provider.apple.time.monotonic", side_effect=[0.0, 0.25, 1.0]),
+            patch("services.provider.apple.time.sleep") as sleeper,
+            patch("services.provider.apple.random.uniform") as uniform,
+        ):
+            provider.enrich(AppleTVItem(URL), usage)
+            provider.enrich(AppleTVItem(URL), usage)
+
+        sleeper.assert_called_once_with(0.75)
+        uniform.assert_not_called()
+        self.assertEqual(usage.apple_title_pages, 2)
+
     def test_metadata_and_individual_artwork_slots_share_one_title_page(self):
         fetch = Mock(side_effect=[parse_html(TITLE_PAGE), parse_html(CREW_PAGE)])
         usage = SearchUsage()
