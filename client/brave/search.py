@@ -163,4 +163,12 @@ class BraveSearchEngine(SearchEngine):
             matches[country] = (
                 replace(item, url=normalize_url(item.url)) if item else None
             )
+            if item is not None:
+                logger.info(
+                    "Best match title=%r year=%s directors=%s country=%s",
+                    item.title,
+                    item.release_year,
+                    item.directors,
+                    country,
+                )
         return matches

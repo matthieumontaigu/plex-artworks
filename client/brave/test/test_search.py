@@ -116,4 +116,7 @@ class TestBraveSearch(unittest.TestCase):
         self.assertEqual([record.getMessage() for record in logs.records], [
             "Candidate #1 title='Masters of the Universe' year=2026 directors=('Travis Knight',) country=us",
             "Candidate #2 title='Les Maîtres de l’univers' year=2026 directors=('Travis Knight',) country=fr",
+            "Best match title='Les Maîtres de l’univers' year=2026 directors=('Travis Knight',) country=fr",
+            "Best match title='Masters of the Universe' year=2026 directors=('Travis Knight',) country=us",
         ])
+        self.assertEqual([record.levelname for record in logs.records[2:]], ["INFO", "INFO"])

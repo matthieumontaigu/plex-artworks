@@ -79,6 +79,13 @@ class AgentSearchEngine(SearchEngine):
                     matches[country] = None
                 continue
 
+            logger.info(
+                "Best match title=%r year=%s directors=%s country=%s",
+                item.title,
+                item.release_year,
+                item.directors,
+                country,
+            )
             artworks = apple_provider.get_artworks(item, usage)
             matches[country] = item
             needed.difference_update(slot for slot, url in artworks.items() if url)

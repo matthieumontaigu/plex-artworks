@@ -259,4 +259,6 @@ class SearchTest(unittest.TestCase):
             "Found candidate title='EXEMPLE' country=fr",
             "Enriched candidate title='Exemple' year=2022 directors=('Jane Doe',) country=fr",
             "Enriched candidate title='Exemple' year=2024 directors=('Jane Doe',) country=fr",
+            "Best match title='Exemple' year=2024 directors=('Jane Doe',) country=fr",
         ])
+        self.assertEqual(logs.records[-1].levelname, "INFO")
