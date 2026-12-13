@@ -1,0 +1,109 @@
+{
+  "title": "Masters of the Universe - Apple TV",
+  "url": "https://tv.apple.com/us/movie/masters-of-the-universe/umc.cmc.3uk5t0cl12ftu03kv47z7jhf3",
+  "is_source_local": false,
+  "is_source_both": false,
+  "description": "<strong>Fifteen years after tracking down the Sword of Power, Adam is whisked back to his home planet of Eternia, now under Skeletor&#x27;s rule</strong>.",
+  "page_age": "2026-06-05T00:00:00",
+  "profile": {
+    "name": "Apple TV",
+    "url": "https://tv.apple.com/us/movie/masters-of-the-universe/umc.cmc.3uk5t0cl12ftu03kv47z7jhf3",
+    "long_name": "tv.apple.com",
+    "img": "https://imgs.search.brave.com/F0_5yHJeeba7OCQpEJB2Te9jNekwmdQHmkxdnscI-pE/rs:fit:32:32:1:0/g:ce/aHR0cDovL2Zhdmlj/b25zLnNlYXJjaC5i/cmF2ZS5jb20vaWNv/bnMvM2NlOGIxYjQx/MTU1Mjg5NzQyMmM2/ODk3MjE3MWZjNDQx/YjBmNTgxMjE0YTc4/N2Q5ZjM0MDNiYjA1/MjYyYzhmZC90di5h/cHBsZS5jb20v"
+  },
+  "language": "en",
+  "family_friendly": true,
+  "type": "search_result",
+  "subtype": "movie",
+  "is_live": false,
+  "meta_url": {
+    "scheme": "https",
+    "netloc": "tv.apple.com",
+    "hostname": "tv.apple.com",
+    "favicon": "https://imgs.search.brave.com/F0_5yHJeeba7OCQpEJB2Te9jNekwmdQHmkxdnscI-pE/rs:fit:32:32:1:0/g:ce/aHR0cDovL2Zhdmlj/b25zLnNlYXJjaC5i/cmF2ZS5jb20vaWNv/bnMvM2NlOGIxYjQx/MTU1Mjg5NzQyMmM2/ODk3MjE3MWZjNDQx/YjBmNTgxMjE0YTc4/N2Q5ZjM0MDNiYjA1/MjYyYzhmZC90di5h/cHBsZS5jb20v",
+    "path": "  › apple tv  › masters of the universe"
+  },
+  "thumbnail": {
+    "src": "https://imgs.search.brave.com/AZQ-4POUU6X6ubi9QJkndClglC3c43SxtrYeRcCkGUA/rs:fit:200:200:1:0/g:ce/aHR0cHM6Ly9pczEt/c3NsLm16c3RhdGlj/LmNvbS9pbWFnZS90/aHVtYi9WaWRlbzIy/MS92NC84OS82OS8z/My84OTY5MzM2MC0z/NDJhLTM5YzUtZDQx/Ni1iN2NjMzAyZmYx/N2UvMzg0MHgyMTYw/X01hc3RlcnNPZlRo/ZVVuaXZlcnNlLmpw/Zy8xMjAweDY3NS5q/cGc",
+    "original": "https://is1-ssl.mzstatic.com/image/thumb/Video221/v4/89/69/33/89693360-342a-39c5-d416-b7cc302ff17e/3840x2160_MastersOfTheUniverse.jpg/1200x675.jpg",
+    "logo": false
+  },
+  "age": "June 5, 2026",
+  "movie": {
+    "name": "Masters of the Universe",
+    "description": "Fifteen years after tracking down the Sword of Power, Adam is whisked back to his home planet of Eternia, now under Skeletor&#x27;s rule. With Teela and Du…",
+    "url": "https://tv.apple.com/us/movie/masters-of-the-universe/umc.cmc.3uk5t0cl12ftu03kv47z7jhf3",
+    "thumbnail": {
+      "src": "https://imgs.search.brave.com/AZQ-4POUU6X6ubi9QJkndClglC3c43SxtrYeRcCkGUA/rs:fit:200:200:1:0/g:ce/aHR0cHM6Ly9pczEt/c3NsLm16c3RhdGlj/LmNvbS9pbWFnZS90/aHVtYi9WaWRlbzIy/MS92NC84OS82OS8z/My84OTY5MzM2MC0z/NDJhLTM5YzUtZDQx/Ni1iN2NjMzAyZmYx/N2UvMzg0MHgyMTYw/X01hc3RlcnNPZlRo/ZVVuaXZlcnNlLmpw/Zy8xMjAweDY3NS5q/cGc",
+      "original": "https://is1-ssl.mzstatic.com/image/thumb/Video221/v4/89/69/33/89693360-342a-39c5-d416-b7cc302ff17e/3840x2160_MastersOfTheUniverse.jpg/1200x675.jpg"
+    },
+    "release": "Jun 05, 2026",
+    "directors": [
+      {
+        "type": "person",
+        "name": "Travis Knight"
+      }
+    ],
+    "actors": [
+      {
+        "type": "person",
+        "name": "Nicholas Galitzine"
+      },
+      {
+        "type": "person",
+        "name": "Jared Leto"
+      },
+      {
+        "type": "person",
+        "name": "Idris Elba"
+      }
+    ],
+    "genre": []
+  },
+  "cluster_type": "generic",
+  "cluster": [
+    {
+      "title": "Search - Apple TV+",
+      "url": "https://tv.apple.com/search",
+      "is_source_local": false,
+      "is_source_both": false,
+      "description": "Sign In · Browse · Movies · Nonfiction · Kids &amp; Family · Dramas · Comedies · Apple TV · Formula 1 · Fraggle Rock: A Holiday Gift",
+      "family_friendly": true
+    },
+    {
+      "title": "Apple TV",
+      "url": "https://tv.apple.com/us/room/uts.cvs.search",
+      "is_source_local": false,
+      "is_source_both": false,
+      "description": "Copyright © 2023 Apple Inc. All rights reserved · Internet Service Terms Apple TV &amp; Privacy Cookie Policy Support",
+      "family_friendly": true
+    },
+    {
+      "title": "‎Apple TV",
+      "url": "https://tv.apple.com/us/channel/apple-tv/tvs.sbd.4000",
+      "is_source_local": false,
+      "is_source_both": false,
+      "description": "Browse all movies, TV shows, and more from Apple TV. Watch all Apple Originals here and on the Apple TV app across your devices.",
+      "family_friendly": true
+    },
+    {
+      "title": "‎MLS Season Pass",
+      "url": "https://tv.apple.com/us/channel/mls-season-pass/tvs.sbd.7000",
+      "is_source_local": false,
+      "is_source_both": false,
+      "description": "Stream Major League Soccer on Apple TV. Watch every game of the season live and on-demand. Follow your favorite teams, see match highlights, get expert insights, and more.",
+      "family_friendly": true
+    }
+  ],
+  "organization": {
+    "type": "organization",
+    "name": "Apple TV",
+    "contact_points": []
+  },
+  "extra_snippets": [
+    "Masters of the Universe · Dune: Part Two · Dune · Nicholas Galitzine · Adam/He-Man · Jared Leto · Skeletor · Idris Elba · Duncan · Camila Mendes · Teela · Alison Brie · Evil-Lyn · James Purefoy · King Randor · Morena Baccarin · The Sorceress ·",
+    "With Teela and Duncan at his side, he must unlock his true power, embrace his destiny as He-Man, and fight to reclaim his world and the people he loves. ... Live-action Eternia adventure misfires; lots of fighting.",
+    "St. Vincent and The Grenadines"
+  ],
+  "search_operators_fallback": false
+}
