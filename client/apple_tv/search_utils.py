@@ -10,7 +10,7 @@ def parse_search_title(value: object) -> str | None:
     if not isinstance(value, str):
         return None
     title = html.unescape(re.sub(r"</?(?:b|strong)>", "", value))
-    title = re.sub(r"\s*[-–—]\s*Apple TV(?:\s*\([^)]*\))?\s*$", "", title)
+    title = re.sub(r"\s*[-–—][\s\u200e\u200f]*Apple TV(?:\s*\([^)]*\))?[\s\u200e\u200f]*$", "", title)
     return title.strip().strip("\u200e\u200f").strip() or None
 
 # ---------- text normalization & similarity ----------

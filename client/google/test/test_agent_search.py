@@ -103,7 +103,7 @@ class SearchTest(unittest.TestCase):
             agent_response(
                 (REMAKE, "Exemple"), (FR, "Exemple"), (FR + "?l=en", "Exemple")
             ),
-            agent_response((US, "Example")),
+            agent_response((US, "Example - \u200eApple TV")),
         ]
         fetch = Mock(side_effect=[
             title_page("Exemple", year=1991), title_page("Exemple", logo=False), title_page("Example"),
