@@ -62,6 +62,7 @@ class TMDBAPIRequester:
             response = requests.get(url, headers=self.headers, params=params)
             response.raise_for_status()
             return response
-        except requests.exceptions.HTTPError as e:
-            logger.error(f"{e}")
+        except requests.exceptions.HTTPError as error:
+            status = error.response.status_code if error.response is not None else "unknown"
+            logger.error("TMDB request for %s failed (HTTP %s)", endpoint, status)
             return None
