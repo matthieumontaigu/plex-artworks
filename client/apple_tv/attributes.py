@@ -19,7 +19,7 @@ class Attributes(TypedDict):
     name: str
     description: str
     actor: list[Person]
-    director: list[Person]
+    director: Person | list[Person]
     datePublished: str
     image: str
 

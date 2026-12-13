@@ -1,5 +1,6 @@
 import re
 import time
+from collections.abc import Callable
 from urllib.parse import urlparse, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
@@ -9,15 +10,19 @@ from utils.parsing import parse_html
 from utils.requests_utils import get_request
 
 
+def fetch_apple_tv_page(url: str) -> BeautifulSoup | None:
+    response = get_request(url)
+    return parse_html(response.text) if response is not None else None
+
+
 def get_apple_tv_artworks(
     url: str,
+    *,
+    fetch_page: Callable[[str], BeautifulSoup | None] = fetch_apple_tv_page,
 ) -> tuple[Attributes | None, str | None, str | None, str | None]:
-    response = get_request(url)
-    if response is None:
+    parsed_page = fetch_page(url)
+    if parsed_page is None:
         return None, None, None, None
-
-    parsed_page = parse_html(response.text)
-
     attributes = parse_attributes(parsed_page)
     if attributes is None:
         return None, None, None, None
@@ -38,7 +43,10 @@ def get_cover_art_url(attributes: Attributes) -> str | None:
     return get_enlarged_image_url(image_url, "2000x0w.jpg")
 
 
-def get_poster_url(page: BeautifulSoup, url: str, max_persons: int = 3) -> str | None:
+def get_poster_url(
+    page: BeautifulSoup, url: str, max_persons: int = 3, *,
+    fetch_collection: Callable[[str], BeautifulSoup | None] = fetch_apple_tv_page,
+) -> str | None:
     content_umc_id = get_umc_id(url)
     if not content_umc_id:
         return None
@@ -58,7 +66,9 @@ def get_poster_url(page: BeautifulSoup, url: str, max_persons: int = 3) -> str |
     crew_to_test = crew[:max_persons]  # Limit to first max_persons persons only
     for person in crew_to_test:
         person_url = person["href"]
-        poster_url = get_poster_from_person(person_url, content_umc_id, entity)
+        poster_url = get_poster_from_person(
+            person_url, content_umc_id, entity, fetch_collection=fetch_collection
+        )
         if poster_url:
             return poster_url
 
@@ -66,7 +76,8 @@ def get_poster_url(page: BeautifulSoup, url: str, max_persons: int = 3) -> str |
 
 
 def get_poster_from_person(
-    person_url: str, content_umc_id: str, entity: str
+    person_url: str, content_umc_id: str, entity: str, *,
+    fetch_collection: Callable[[str], BeautifulSoup | None] = fetch_apple_tv_page,
 ) -> str | None:
     if entity not in ("movie", "show"):
         return None
@@ -79,11 +90,10 @@ def get_poster_from_person(
         if collection_entity == "kidsfamily":
             time.sleep(1.0)  # Be nice to Apple servers between collections
 
-        response = get_request(person_collection_url)
-        if response is None:
+        parsed_page = fetch_collection(person_collection_url)
+        if parsed_page is None:
             continue
 
-        parsed_page = parse_html(response.text)
         matching_content = [
             a for a in parsed_page.find_all("a", href=True) if content_umc_id in a["href"]
         ]
