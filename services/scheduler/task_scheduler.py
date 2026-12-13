@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 @dataclass(order=True)
 class _ScheduledTask:
     next_run: float
+    order: int
     name: str = field(compare=False)
     run: Callable[[], None] = field(compare=False, repr=False)
     schedule: Schedule = field(compare=False, repr=False)
@@ -39,10 +40,11 @@ class TaskSchedulerService:
     def __init__(self, tasks: Iterable[tuple[str, Callable[[], None], Schedule]]):
         self._heap: list[_ScheduledTask] = []
         now = time.time()
-        for name, fn, sched in tasks:
+        for order, (name, fn, sched) in enumerate(tasks):
             task = _ScheduledTask(
                 # Use first_run() for the initial scheduling
                 next_run=sched.first_run(now),
+                order=order,
                 name=name,
                 run=fn,
                 schedule=sched,

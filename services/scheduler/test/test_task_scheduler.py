@@ -112,9 +112,8 @@ class TestTaskSchedulerService(BaseSchedulerTest):
         times_A = [t for (n, t) in events if n == "A"]
         times_B = [t for (n, t) in events if n == "B"]
 
-        # Both have run at t0
-        self.assertIn(t0, times_A)
-        self.assertIn(t0, times_B)
+        # Ties use the task order supplied by the scheduler configuration.
+        self.assertEqual(events[:2], [("A", t0), ("B", t0)])
 
         # Next occurrences should align with intervals
         self.assertTrue((t0 + 10 in times_A) or (t0 + 20 in times_A))
