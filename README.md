@@ -35,6 +35,10 @@ Example:
   "tmdb": {
     "api_token": "your-tmdb-api-token"
   },
+  "apple_tv": {
+    "min_interval_s": 1.0,
+    "jitter_s": 0.5
+  },
   "brave_search": {
     "api_key_env": "BRAVE_SEARCH_API_KEY"
   },
@@ -81,6 +85,7 @@ Example:
 
 Notes:
 
+- The optional `apple_tv` settings space title and crew page fetches across movies. `min_interval_s` is the minimum time between fetch starts, and `jitter_s` adds a random amount between zero and that value. Both default to zero. A fetch can include redirects or retries inside the HTTP client.
 - Configure `brave_search` and/or `agent_search` for whichever engines the retriever uses. Either can be primary. Omit `secondary_search` to run a single engine.
 - The first storefront in `countries` is preferred. The order controls artwork priority. The numeric weights (1–10) control Brave ranking. A list such as `["fr", "us"]` also works and assigns descending weights starting at 10.
 - Use `api_key_env` or `api_key` for either engine. Agent Search also accepts `project_id_env` and `app_id_env`. Environment values must be available to the scheduler process.
