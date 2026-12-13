@@ -65,7 +65,8 @@ Example:
   },
   "search_quota": {
     "brave": 33,
-    "agent_search": 100
+    "agent_search": 100,
+    "window_s": 86400
   },
   "missing_artworks_task": {
     "recent_threshold_days": 7
@@ -123,7 +124,7 @@ The missing-artwork cache retains the matched Apple TV movie URL when one is fou
 
 The recently added and missing-artwork tasks share a SQLite ledger for successful Brave and Agent Search requests. The limits default to 33 Brave requests and 100 Agent Search requests over the preceding 24 hours. Successful responses with zero matches count. Failed attempts, including failed retries, are logged separately. Recently added continues processing and recording usage above either limit. Missing artworks checks both limits before starting each movie, including cached Apple TV retries. Once a movie starts, its retrieval can finish even if it exceeds a limit. All successful requests still count toward the rolling quota. Recorded usage survives a restart. Entries made by the earlier attempt-based limiter remain counted until they expire from the rolling window because their outcomes were not stored.
 
-By default the ledger is `search_quota.sqlite3` in the cache directory. Set `search_quota.path` to an explicit shared file if scheduler instances on the same host use the same search credentials. Use the same limits for those instances. The read-only comparison runs outside the two tasks’ quota ledger.
+Set `search_quota.window_s` to change the rolling window in seconds. By default the ledger is `search_quota.sqlite3` in the cache directory. Set `search_quota.path` to an explicit shared file if scheduler instances on the same host use the same search credentials. Use the same limits and window for those instances. The read-only comparison runs outside the two tasks’ quota ledger.
 
 Missing Artworks starts a fresh quota period after each completed run by saving its cache and calling `SearchQuota.flush()`. The reset clears recorded usage for both engines and both tasks. Schedule Missing Artworks daily so the reset renews the budget once per day.
 

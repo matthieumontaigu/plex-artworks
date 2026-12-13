@@ -66,6 +66,7 @@ class MissingArtworksTaskConfig(TypedDict):
 class SearchQuotaConfig(TypedDict, total=False):
     brave: int
     agent_search: int
+    window_s: int
     path: str
 
 
@@ -129,6 +130,7 @@ if __name__ == "__main__":
             quota_config.get("path", Path(cache_path) / "search_quota.sqlite3"),
             brave=quota_config.get("brave", 33),
             agent_search=quota_config.get("agent_search", 100),
+            window_s=quota_config.get("window_s", 24 * 60 * 60),
         )
     except (ValueError, KeyError, TypeError, OSError, sqlite3.Error) as error:
         parser.error(str(error))
