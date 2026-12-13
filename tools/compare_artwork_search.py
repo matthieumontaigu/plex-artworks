@@ -104,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         config = load_json_file(args.config_path)
+        provider = AppleProvider(**config.get("apple_tv", {}))
         storefronts = parse_storefronts(config["artworks"]["retriever"]["countries"])
         targets = load_targets(args.targets_path, storefronts)
         scorer = AppleTVScorer()
@@ -114,7 +115,6 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
 
-    provider = AppleProvider()
     report = []
     failed = False
     for target in targets:
