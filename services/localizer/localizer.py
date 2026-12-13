@@ -36,6 +36,21 @@ class Localizer:
         localized_title = self.get_country_title(tmdb_id, country)
         return localized_title
 
+    def get_localized_titles(self, movie: Movie, countries: list[str]) -> dict[str, str]:
+        titles: dict[str, str] = {}
+        by_language: dict[str, str | None] = {}
+        for country in countries:
+            if country == movie["metadata_country"] or not movie["tmdb_id"]:
+                title = self.get_localized_title(movie, country)
+            else:
+                language = get_language_code(country)
+                if language not in by_language:
+                    by_language[language] = self.get_localized_title(movie, country)
+                title = by_language[language]
+            if title:
+                titles[country] = title
+        return titles
+
     def get_country_title(self, movie_id: int, country: str) -> str | None:
         """
         Retrieve the localized movie title for a given country.

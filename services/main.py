@@ -1,10 +1,11 @@
 import argparse
 from typing import NotRequired, TypedDict, cast
 
-from client.google.search_engine import SearchEngine
+from client.apple_tv.scoring import AppleTVScorer
 from client.plex.manager import PlexManager
 from client.tmdb.api import TMDBAPIRequester
 from services.artworks.retriever import ArtworksRetriever
+from services.artworks.search_config import RetrieverConfig, build_search_engine, parse_storefronts
 from services.artworks.selector import ArtworksSelector
 from services.artworks.updater import ArtworksUpdater
 from services.artworks.uploader import ArtworksUploader
@@ -31,15 +32,6 @@ class PlexConfig(TypedDict):
 
 class TMDBConfig(TypedDict):
     api_token: str
-
-
-class GoogleSearchConfig(TypedDict):
-    api_key: str
-    custom_search_id: str
-
-
-class RetrieverConfig(TypedDict):
-    countries: list[str]
 
 
 class SelectorConfig(TypedDict):
@@ -82,7 +74,8 @@ class LogConfig(TypedDict):
 class Config(TypedDict):
     plex: PlexConfig
     tmdb: TMDBConfig
-    google: GoogleSearchConfig
+    brave_search: NotRequired[dict[str, str]]
+    agent_search: NotRequired[dict[str, str]]
     artworks: ArtworksConfig
     missing_artworks_task: MissingArtworksTaskConfig
     schedules: dict[str, ScheduleConfig]
@@ -102,6 +95,21 @@ if __name__ == "__main__":
     config_path = args.config_path
     config = cast(Config, load_json_file(config_path))
 
+    retriever_config = config["artworks"]["retriever"]
+    try:
+        storefronts = parse_storefronts(retriever_config["countries"])
+        scorer = AppleTVScorer()
+        primary_search = build_search_engine(
+            retriever_config["primary_search"], config, storefronts, scorer
+        )
+        secondary_name = retriever_config.get("secondary_search")
+        secondary_search = (
+            build_search_engine(secondary_name, config, storefronts, scorer)
+            if secondary_name else None
+        )
+    except (ValueError, KeyError) as error:
+        parser.error(str(error))
+
     log_config = config["log"]
     setup_logging(log_config["path"], log_config["level"])
 
@@ -110,11 +118,6 @@ if __name__ == "__main__":
 
     tmdb_config = config["tmdb"]
     tmdb_requester = TMDBAPIRequester(tmdb_config["api_token"])
-
-    google_config = config["google"]
-    search_engine = SearchEngine(
-        google_config["api_key"], google_config["custom_search_id"]
-    )
 
     artworks_config = config["artworks"]
     sleep_interval = artworks_config.get("movies_sleep_interval", 1.0)
@@ -126,17 +129,15 @@ if __name__ == "__main__":
     selector_config = artworks_config["selector"]
     artworks_selector = ArtworksSelector(**selector_config)
 
-    retriever_config = artworks_config["retriever"]
-
-    apple_provider = AppleProvider(search_engine)
+    apple_provider = AppleProvider()
     localizer = Localizer(tmdb_requester)
-    countries_priority = retriever_config["countries"]
     logo_provider = TMDBLogoProvider(tmdb_requester)
     artworks_retriever = ArtworksRetriever(
         apple_provider,
         localizer,
-        countries_priority,
-        retrieve_interval=sleep_interval / 2,
+        list(storefronts),
+        primary_search,
+        secondary_search=secondary_search,
         fallback_logo_provider=logo_provider,
     )
 

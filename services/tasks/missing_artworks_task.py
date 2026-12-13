@@ -98,7 +98,7 @@ class MissingArtworksTask:
         if quota_used > self.search_quota:
             logger.warning(
                 f"Recent movies exceeded search quota "
-                f"({quota_used}/{self.search_quota} CSE calls used)"
+                f"({quota_used}/{self.search_quota} search queries used)"
             )
 
         quota_remaining = self.search_quota - quota_used
@@ -120,7 +120,7 @@ class MissingArtworksTask:
         if deferred:
             logger.info(
                 f"⏭ {deferred} backlog movie(s) deferred to next run "
-                f"(quota exhausted: {quota_used}/{self.search_quota} CSE calls)"
+                f"(quota exhausted: {quota_used}/{self.search_quota} search queries)"
             )
 
         self.cache.remove_all(to_remove)

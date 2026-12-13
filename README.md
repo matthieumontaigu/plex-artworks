@@ -8,7 +8,7 @@ This repository is focused on a specific Plex workflow: use metadata from Apple 
 
 - A scheduled service that processes recently added movies, movies with missing artwork, and artwork reverts
 - A CLI tool for updating a single Plex item from an Apple TV page
-- Supporting clients for Plex, Apple TV, TMDB, Google Custom Search, caching, and scheduling
+- Supporting clients for Plex, Apple TV, TMDB, Brave Search, Agent Search, caching, and scheduling
 
 ## Repository layout
 
@@ -35,18 +35,24 @@ Example:
   "tmdb": {
     "api_token": "your-tmdb-api-token"
   },
-  "google": {
-    "api_key": "your-google-api-key",
-    "custom_search_id": "your-custom-search-id"
+  "brave_search": {
+    "api_key_env": "BRAVE_SEARCH_API_KEY"
+  },
+  "agent_search": {
+    "project_id": "your-cloud-project-id",
+    "app_id": "your-agent-search-app-id",
+    "api_key_env": "AGENT_SEARCH_API_KEY"
   },
   "artworks": {
     "retriever": {
-      "countries": ["us", "fr"]
+      "countries": {"fr": 10, "us": 9, "gb": 8, "be": 7},
+      "primary_search": "brave",
+      "secondary_search": "agent_search"
     },
     "selector": {
       "match_movie_title": true,
       "match_logo_poster": true,
-      "target_source": "apple_tv"
+      "target_source": "apple"
     },
     "reverter": {
       "artworks_types": ["poster", "background", "logo"]
@@ -58,16 +64,16 @@ Example:
     "recent_threshold_days": 7
   },
   "schedules": {
-    "recently_added": { "type": "interval", "params": [3600] },
-    "missing_artworks": { "type": "interval", "params": [86400] },
-    "artworks_reverter": { "type": "interval", "params": [43200] }
+    "recently_added": { "type": "every", "params": [3600] },
+    "missing_artworks": { "type": "every", "params": [86400] },
+    "artworks_reverter": { "type": "every", "params": [43200] }
   },
   "cache": {
     "cache_path": "./cache",
     "retention_days": 7
   },
   "log": {
-    "path": "./logs/plex-artworks.log",
+    "path": "./logs",
     "level": "INFO"
   }
 }
@@ -75,13 +81,15 @@ Example:
 
 Notes:
 
-- `plex`, `tmdb`, `google`, `artworks`, `missing_artworks_task`, `schedules`, `cache`, and `log` are all expected by `services/main.py`
+- Configure `brave_search` and/or `agent_search` for whichever engines the retriever uses. Either can be primary. Omit `secondary_search` to run a single engine.
+- The first storefront in `countries` is preferred. The order controls artwork priority. The numeric weights (1–10) control Brave ranking. A list such as `["fr", "us"]` also works and assigns descending weights starting at 10.
+- Use `api_key_env` or `api_key` for either engine. Agent Search also accepts `project_id_env` and `app_id_env`. Environment values must be available to the scheduler process.
 - `tools/plex_updater.py` only needs the `plex` section from the same config file
 - Keep real tokens and server URLs out of version control
 
 ## Running the scheduler
 
-The scheduler service wires together the Plex, TMDB, Apple TV, and Google clients, then runs three configured tasks:
+The scheduler service wires together the Plex, TMDB, Apple TV, and configured search clients, then runs three configured tasks:
 
 - recently added movies
 - movies with missing artwork
@@ -90,8 +98,21 @@ The scheduler service wires together the Plex, TMDB, Apple TV, and Google client
 Run it with:
 
 ```bash
-python services/main.py --config-path /path/to/config.json
+python -m services.main --config-path /path/to/config.json
 ```
+
+## Artwork search
+
+Brave sends one Web Search query with the localized titles and storefronts. It removes accents from query titles and keeps punctuation such as colons and apostrophes. It ranks the results using the metadata in the Brave response and returns the best match per storefront. The retriever fetches artwork from the winning pages as needed.
+
+Agent Search uses one query per storefront. It enriches and scores distinct exact-title matches in search order, stopping at the first candidate with the highest possible score or after three enrichment attempts. Each candidate carries its Apple TV page while it is scored. The winner uses that page for artwork extraction, then keeps its metadata and artwork and releases the page. Agent Search searches the next storefront only while artwork is missing.
+
+Apple TV artwork extraction fills all three slots on the item, recording absent artwork as `None`. Agent Search and the retriever track which slots still need to be filled across storefronts. After the primary finishes, the retriever checks the first two configured storefronts and sends the secondary those where the primary found no match. Search errors appear separately in the logs.
+
+### API setup
+
+- **Brave** requires a Web Search API key. [Brave setup](https://api-dashboard.search.brave.com/documentation/quickstart)
+- **Agent Search** requires a global Site search app with Enterprise features enabled and one Basic website data store covering `tv.apple.com/*`. Turn off generative responses and advanced website indexing. Enable the Discovery Engine API and restrict the API key to it. Use the Cloud project ID and the search app ID for the `default_search:searchLite` endpoint. [App setup](https://docs.cloud.google.com/generative-ai-app-builder/docs/create-engine-es) · [SearchLite API](https://docs.cloud.google.com/generative-ai-app-builder/docs/reference/rest/v1/projects.locations.collections.engines.servingConfigs/searchLite)
 
 ## Updating one Plex item from Apple TV
 

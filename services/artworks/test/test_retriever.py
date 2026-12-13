@@ -1,575 +1,164 @@
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import Mock
 
-from models.movie import Movie
+from client.apple_tv.item import AppleTVItem
+from client.search import SearchUsage
+from models.artworks import ARTWORK_SLOTS
+from models.target import Target
 from services.artworks.retriever import ArtworksRetriever
+from services.artworks.selector import ArtworksSelector
+from services.localizer.localizer import Localizer
 
 
-class TestArtworksUpdater(unittest.TestCase):
+def match(country, **artworks):
+    return AppleTVItem(
+        f"https://tv.apple.com/{country}/movie/example/umc.cmc.example",
+        artworks={slot: artworks.get(slot) for slot in ARTWORK_SLOTS},
+    )
+
+
+class TestArtworksRetriever(unittest.TestCase):
     def setUp(self):
-        self.provider = MagicMock()
+        self.provider = Mock(name="apple")
         self.provider.name = "apple"
-        self.localizer = MagicMock()
-        self.logo_provider = MagicMock()
-        self.logo_provider.name = "tmdb"
+        self.localizer = Mock()
+        self.localizer.get_localized_titles.return_value = {"fr": "Exemple", "us": "Example"}
+        self.brave = Mock()
+        self.brave.name = "brave"
+        self.agent = Mock()
+        self.agent.name = "agent_search"
+        self.movie = {
+            "title": "Exemple", "metadata_country": "fr", "year": 2024,
+            "director": ["Jane Doe"], "tmdb_id": 1,
+        }
 
-        self.time_patcher = patch("time.sleep", return_value=None)
-        self.time_patcher.start()
-        self.addCleanup(self.time_patcher.stop)
+    def retrieve(self, *, primary=None, secondary=None, **options):
+        return ArtworksRetriever(
+            self.provider, self.localizer, ["fr", "us"], primary or self.brave,
+            secondary_search=secondary, **options,
+        ).retrieve(self.movie)
 
-    def test_get_artworks_no_artworks(self):
-        """Movie not found, no artworks"""
+    def test_artwork_slots_use_country_priority_and_cached_artwork(self):
+        self.brave.query.return_value = {
+            "fr": match("fr", poster="fr-poster", background="fr-bg", logo=None),
+            "us": match("us", poster="us-poster", logo="us-logo"),
+        }
+        artworks, _ = self.retrieve(secondary=self.agent)
+        self.brave.query.assert_called_once()
+        self.agent.query.assert_not_called()
+        self.provider.get_artworks.assert_not_called()
+        self.assertEqual(artworks["poster"]["country"], "fr")
+        self.assertEqual(artworks["background"]["url"], "fr-bg")
+        self.assertEqual(artworks["logo"], {
+            "country": "us", "title": "Example", "url": "us-logo", "source": "apple",
+        })
 
-        countries = ["fr"]
-        self.provider.get_artworks.return_value = (None, None, None, 1)
+    def test_localization_reuses_one_translation_for_shared_language(self):
+        tmdb = Mock()
+        tmdb.get_movie_title.return_value = "Example"
+        titles = Localizer(tmdb).get_localized_titles(self.movie, ["fr", "us", "gb", "au"])
 
-        self.artworks_retriever = ArtworksRetriever(
-            self.provider, self.localizer, countries
+        self.assertEqual(titles, {"fr": "Exemple", "us": "Example", "gb": "Example", "au": "Example"})
+        tmdb.get_movie_title.assert_called_once_with(1, "en")
+
+    def test_fallback_searches_one_storefront_when_only_one_missed(self):
+        def brave_query(target, usage, *, apple_provider):
+            usage.queries["brave"] += 1
+            return {"fr": None, "us": match("us", poster=None, background="us-bg", logo="us-logo")}
+
+        def agent_query(target, usage, *, apple_provider):
+            self.assertEqual(target.localized_titles, {"fr": "Exemple"})
+            self.assertIs(apple_provider, self.provider)
+            usage.queries["agent_search"] += 1
+            return {"fr": match("fr", poster="fr-poster", background=None, logo=None)}
+
+        self.brave.query.side_effect = brave_query
+        self.agent.query.side_effect = agent_query
+        artworks, count = self.retrieve(secondary=self.agent)
+        self.assertEqual(count, 2)
+        self.assertEqual(artworks["poster"]["url"], "fr-poster")
+        self.assertEqual(artworks["logo"]["url"], "us-logo")
+        self.provider.get_artworks.assert_not_called()
+
+    def test_fallback_does_not_replace_a_matched_priority_storefront_with_a_later_miss(self):
+        titles = {"fr": "Exemple", "us": "Example", "gb": "Example"}
+        target = Target(titles, ["Jane Doe"], 2024, "fr", "movie")
+        primary_fr = match("fr", poster="fr-poster")
+        self.brave.query.return_value = {"gb": None, "us": None, "fr": primary_fr}
+        fallback_us = match("us", poster="us-poster", background="us-bg")
+        self.agent.query.return_value = {"us": fallback_us}
+        usage = SearchUsage()
+        retriever = ArtworksRetriever(
+            self.provider, self.localizer, list(titles), self.brave, secondary_search=self.agent
         )
 
-        movie: Movie = {
-            "plex_movie_id": 1111,
-            "title": "Captain America : Brave New World",
-            "year": 2025,
-            "added_date": 1700000000,
-            "release_date": "2025-02-12",
-            "director": ["Julius Onah"],
-            "metadata_country": "fr",
-            "guid": None,
-            "tmdb_id": None,
-        }
+        artworks, matches = retriever.retrieve_target(target, usage)
 
-        artworks, _ = self.artworks_retriever.retrieve(movie)
+        self.agent.query.assert_called_once_with(
+            Target({"us": "Example"}, ["Jane Doe"], 2024, "us", "movie"),
+            usage, apple_provider=self.provider,
+        )
+        self.assertEqual(matches, {"gb": None, "us": fallback_us, "fr": primary_fr})
+        self.assertEqual(artworks["poster"]["url"], "fr-poster")
+        self.assertEqual(artworks["background"]["url"], "us-bg")
+        self.assertIsNone(artworks["logo"])
 
-        expected_artworks = {
-            "poster": None,
-            "background": None,
-            "logo": None,
-        }
-        self.assertEqual(artworks, expected_artworks)
-
-    def test_get_artworks_no_artworks_multiple_countries(self):
-        """Movie not found, no artworks"""
-
-        countries = ["fr", "us", "gb", "de", "lu"]
-        self.provider.get_artworks.return_value = (None, None, None, 1)
-
-        self.artworks_retriever = ArtworksRetriever(
-            self.provider, self.localizer, countries
+    def test_fallback_searches_both_priority_storefronts_when_both_miss(self):
+        target = Target({"fr": "Exemple", "us": "Example", "gb": "Example"}, [], 2024, "fr", "movie")
+        self.brave.query.return_value = {"gb": None, "us": None, "fr": None}
+        self.agent.query.return_value = {}
+        usage = SearchUsage()
+        retriever = ArtworksRetriever(
+            self.provider, self.localizer, ["fr", "us", "gb"], self.brave,
+            secondary_search=self.agent,
         )
 
-        movie: Movie = {
-            "plex_movie_id": 1111,
-            "title": "Captain America : Brave New World",
-            "year": 2025,
-            "added_date": 1700000000,
-            "release_date": "2025-02-12",
-            "director": ["Julius Onah"],
-            "metadata_country": "fr",
-            "guid": None,
-            "tmdb_id": None,
-        }
+        retriever.retrieve_target(target, usage)
 
-        artworks, _ = self.artworks_retriever.retrieve(movie)
-
-        expected_artworks = {
-            "poster": None,
-            "background": None,
-            "logo": None,
-        }
-        self.assertEqual(artworks, expected_artworks)
-
-    def test_get_artworks_simple_case(self):
-        """Movie found in FR"""
-        countries = ["fr"]
-        self.provider.get_artworks.return_value = (
-            "poster_url_fr",
-            "background_url_fr",
-            "logo_url_fr",
-            1,
-        )
-        self.localizer.get_localized_title.return_value = (
-            "Captain America : Brave New World"
+        self.agent.query.assert_called_once_with(
+            Target({"fr": "Exemple", "us": "Example"}, [], 2024, "fr", "movie"),
+            usage, apple_provider=self.provider,
         )
 
-        self.artworks_retriever = ArtworksRetriever(
-            self.provider, self.localizer, countries
-        )
-
-        movie: Movie = {
-            "plex_movie_id": 1111,
-            "title": "Captain America : Brave New World",
-            "year": 2025,
-            "added_date": 1700000000,
-            "release_date": "2025-02-12",
-            "director": ["Julius Onah"],
-            "metadata_country": "fr",
-            "guid": None,
-            "tmdb_id": None,
+    def test_agent_pass_finishes_before_brave_fallback(self):
+        ordered = Mock()
+        ordered.attach_mock(self.agent.query, "agent")
+        ordered.attach_mock(self.brave.query, "brave")
+        self.agent.query.return_value = {
+            "fr": None, "us": match("us", poster="us-poster", background="us-bg", logo="us-logo"),
         }
-
-        artworks, _ = self.artworks_retriever.retrieve(movie)
-
-        expected_artworks = {
-            "poster": {
-                "url": "poster_url_fr",
-                "country": "fr",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "background": {
-                "url": "background_url_fr",
-                "country": "fr",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "logo": {
-                "url": "logo_url_fr",
-                "country": "fr",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
+        self.brave.query.return_value = {
+            "fr": match("fr", poster="fr-poster", background=None, logo=None),
         }
-        self.assertEqual(artworks, expected_artworks)
+        artworks, _ = self.retrieve(primary=self.agent, secondary=self.brave)
+        self.assertEqual([entry[0] for entry in ordered.mock_calls], ["agent", "brave"])
+        self.assertEqual(self.brave.query.call_args.args[0].countries, ("fr",))
+        self.assertEqual(artworks["poster"]["url"], "fr-poster")
+        self.assertEqual(artworks["logo"]["url"], "us-logo")
 
-    def test_get_artworks_two_countries(self):
-        """Movie found in FR and US"""
+    def test_search_error_is_distinct_from_a_completed_miss(self):
+        def fail(target, usage, *, apple_provider):
+            usage.errors.append("brave: HTTP 403")
+            return {}
 
-        countries = ["fr", "us"]
-        self.provider.get_artworks.side_effect = [
-            ("poster_url_fr", "background_url_fr", "logo_url_fr", 1),
-            ("poster_url_us", "background_url_us", "logo_url_us", 1),
-        ]
-        self.localizer.get_localized_title.side_effect = [
-            "Captain America : Brave New World",
-            "Captain America : Brave New World",
-        ]
+        self.brave.query.side_effect = fail
+        with self.assertLogs("services.artworks.retriever", level="WARNING") as logs:
+            artworks, _ = self.retrieve(secondary=self.agent)
+        self.assertIn("HTTP 403", logs.output[0])
+        self.assertTrue(all(value is None for value in artworks.values()))
+        self.agent.query.assert_not_called()
 
-        self.artworks_retriever = ArtworksRetriever(
-            self.provider, self.localizer, countries
-        )
-
-        movie: Movie = {
-            "plex_movie_id": 1111,
-            "title": "Captain America : Brave New World",
-            "year": 2025,
-            "added_date": 1700000000,
-            "release_date": "2025-02-12",
-            "director": ["Julius Onah"],
-            "metadata_country": "fr",
-            "guid": None,
-            "tmdb_id": None,
+    def test_fallback_logo_and_selector_keep_poster_title_checks(self):
+        self.brave.query.return_value = {
+            "fr": match("fr", poster="fr-poster", background="fr-bg", logo=None),
+            "us": match("us", logo="us-logo"),
         }
-
-        artworks, _ = self.artworks_retriever.retrieve(movie)
-
-        expected_artworks = {
-            "poster": {
-                "url": "poster_url_fr",
-                "country": "fr",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "background": {
-                "url": "background_url_fr",
-                "country": "fr",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "logo": {
-                "url": "logo_url_fr",
-                "country": "fr",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-        }
-        self.assertEqual(artworks, expected_artworks)
-
-    def test_get_artworks_two_countries_background_missing(self):
-        """Movie found in FR and US, background only in US."""
-
-        countries = ["fr", "us"]
-        self.provider.get_artworks.side_effect = [
-            ("poster_url_fr", None, "logo_url_fr", 1),
-            ("poster_url_us", "background_url_us", "logo_url_us", 1),
-        ]
-        self.localizer.get_localized_title.side_effect = [
-            "Captain America : Brave New World",
-            "Captain America : Brave New World",
-        ]
-
-        self.artworks_retriever = ArtworksRetriever(
-            self.provider, self.localizer, countries
-        )
-
-        movie: Movie = {
-            "plex_movie_id": 1111,
-            "title": "Captain America : Brave New World",
-            "year": 2025,
-            "added_date": 1700000000,
-            "release_date": "2025-02-12",
-            "director": ["Julius Onah"],
-            "metadata_country": "fr",
-            "guid": None,
-            "tmdb_id": None,
-        }
-
-        artworks, _ = self.artworks_retriever.retrieve(movie)
-
-        expected_artworks = {
-            "poster": {
-                "url": "poster_url_fr",
-                "country": "fr",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "background": {
-                "url": "background_url_us",
-                "country": "us",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "logo": {
-                "url": "logo_url_fr",
-                "country": "fr",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-        }
-        self.assertEqual(artworks, expected_artworks)
-
-    def test_get_artworks_two_countries_logo_missing(self):
-        """Movie found in FR and US, logo only in US."""
-
-        countries = ["fr", "us"]
-        self.provider.get_artworks.side_effect = [
-            ("poster_url_fr", "background_url_fr", None, 1),
-            ("poster_url_us", "background_url_us", "logo_url_us", 1),
-        ]
-        self.localizer.get_localized_title.side_effect = [
-            "Captain America : Brave New World",
-            "Captain America : Brave New World",
-        ]
-
-        self.artworks_retriever = ArtworksRetriever(
-            self.provider, self.localizer, countries
-        )
-
-        movie: Movie = {
-            "plex_movie_id": 1111,
-            "title": "Captain America : Brave New World",
-            "year": 2025,
-            "added_date": 1700000000,
-            "release_date": "2025-02-12",
-            "director": ["Julius Onah"],
-            "metadata_country": "fr",
-            "guid": None,
-            "tmdb_id": None,
-        }
-
-        artworks, _ = self.artworks_retriever.retrieve(movie)
-
-        expected_artworks = {
-            "poster": {
-                "url": "poster_url_fr",
-                "country": "fr",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "background": {
-                "url": "background_url_fr",
-                "country": "fr",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "logo": {
-                "url": "logo_url_us",
-                "country": "us",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-        }
-        self.assertEqual(artworks, expected_artworks)
-
-    def test_get_artworks_two_countries_background_and_logo_missing(self):
-        """Movie found in FR and US, background and logo only in US."""
-
-        countries = ["fr", "us"]
-        self.provider.get_artworks.side_effect = [
-            ("poster_url_fr", None, None, 1),
-            ("poster_url_us", "background_url_us", "logo_url_us", 1),
-        ]
-        self.localizer.get_localized_title.side_effect = [
-            "Captain America : Brave New World",
-            "Captain America : Brave New World",
-        ]
-
-        self.artworks_retriever = ArtworksRetriever(
-            self.provider, self.localizer, countries
-        )
-
-        movie: Movie = {
-            "plex_movie_id": 1111,
-            "title": "Captain America : Brave New World",
-            "year": 2025,
-            "added_date": 1700000000,
-            "release_date": "2025-02-12",
-            "director": ["Julius Onah"],
-            "metadata_country": "fr",
-            "guid": None,
-            "tmdb_id": None,
-        }
-
-        artworks, _ = self.artworks_retriever.retrieve(movie)
-
-        expected_artworks = {
-            "poster": {
-                "url": "poster_url_fr",
-                "country": "fr",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "background": {
-                "url": "background_url_us",
-                "country": "us",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "logo": {
-                "url": "logo_url_us",
-                "country": "us",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-        }
-        self.assertEqual(artworks, expected_artworks)
-
-    def test_get_artworks_two_countries_background_and_logo_missing(self):
-        """Movie not found in FR, but found in US, so US poster and logo used."""
-
-        countries = ["fr", "us"]
-        self.provider.get_artworks.side_effect = [
-            (None, None, None, 1),
-            ("poster_url_us", "background_url_us", "logo_url_us", 1),
-        ]
-        self.localizer.get_localized_title.side_effect = [
-            "Captain America : Brave New World",
-            "Captain America : Brave New World",
-        ]
-
-        self.artworks_retriever = ArtworksRetriever(
-            self.provider, self.localizer, countries
-        )
-
-        movie: Movie = {
-            "plex_movie_id": 1111,
-            "title": "Captain America : Brave New World",
-            "year": 2025,
-            "added_date": 1700000000,
-            "release_date": "2025-02-12",
-            "director": ["Julius Onah"],
-            "metadata_country": "fr",
-            "guid": None,
-            "tmdb_id": None,
-        }
-
-        artworks, _ = self.artworks_retriever.retrieve(movie)
-
-        expected_artworks = {
-            "poster": {
-                "url": "poster_url_us",
-                "country": "us",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "background": {
-                "url": "background_url_us",
-                "country": "us",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "logo": {
-                "url": "logo_url_us",
-                "country": "us",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-        }
-        self.assertEqual(artworks, expected_artworks)
-
-    def test_get_artworks_two_countries_logo_missing_fallback_FR(self):
-        """Movie found in FR and US, logo only in US, fallback logo found in TMDB"""
-
-        countries = ["fr", "us"]
-        self.provider.get_artworks.side_effect = [
-            ("poster_url_fr", "background_url_fr", None, 1),
-            ("poster_url_us", "background_url_us", "logo_url_us", 1),
-        ]
-        self.localizer.get_localized_title.side_effect = [
-            "Captain America : Brave New World",
-            "Captain America : Brave New World",
-        ]
-        self.logo_provider.get_logo.return_value = "fallback_logo_url"
-
-        self.artworks_retriever = ArtworksRetriever(
-            self.provider,
-            self.localizer,
-            countries,
-            fallback_logo_provider=self.logo_provider,
-        )
-
-        movie: Movie = {
-            "plex_movie_id": 1111,
-            "title": "Captain America : Brave New World",
-            "year": 2025,
-            "added_date": 1700000000,
-            "release_date": "2025-02-12",
-            "director": ["Julius Onah"],
-            "metadata_country": "fr",
-            "guid": None,
-            "tmdb_id": 1111,
-        }
-
-        artworks, _ = self.artworks_retriever.retrieve(movie)
-
-        expected_artworks = {
-            "poster": {
-                "url": "poster_url_fr",
-                "country": "fr",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "background": {
-                "url": "background_url_fr",
-                "country": "fr",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "logo": {
-                "url": "logo_url_us",
-                "country": "us",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "fallback_logo": {
-                "url": "fallback_logo_url",
-                "country": "fr",
-                "title": "Captain America : Brave New World",
-                "source": "tmdb",
-            },
-        }
-        self.assertEqual(artworks, expected_artworks)
-
-    def test_get_artworks_two_countries_logo_missing_fallback_US(self):
-        """Movie only found in US without logo, fallback logo found in TMDB"""
-
-        countries = ["fr", "us"]
-        self.provider.get_artworks.side_effect = [
-            (None, None, None, 1),
-            ("poster_url_us", "background_url_us", None, 1),
-        ]
-        self.localizer.get_localized_title.side_effect = [
-            "Captain America : Brave New World",
-            "Captain America : Brave New World",
-        ]
-        self.logo_provider.get_logo.return_value = "fallback_logo_url"
-
-        self.artworks_retriever = ArtworksRetriever(
-            self.provider,
-            self.localizer,
-            countries,
-            fallback_logo_provider=self.logo_provider,
-        )
-
-        movie: Movie = {
-            "plex_movie_id": 1111,
-            "title": "Captain America : Brave New World",
-            "year": 2025,
-            "added_date": 1700000000,
-            "release_date": "2025-02-12",
-            "director": ["Julius Onah"],
-            "metadata_country": "fr",
-            "guid": None,
-            "tmdb_id": 1111,
-        }
-
-        artworks, _ = self.artworks_retriever.retrieve(movie)
-
-        expected_artworks = {
-            "poster": {
-                "url": "poster_url_us",
-                "country": "us",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "background": {
-                "url": "background_url_us",
-                "country": "us",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "logo": None,
-            "fallback_logo": {
-                "url": "fallback_logo_url",
-                "country": "us",
-                "title": "Captain America : Brave New World",
-                "source": "tmdb",
-            },
-        }
-        self.assertEqual(artworks, expected_artworks)
-
-    def test_get_artworks_two_countries_logo_missing_fallback_US_not_found(self):
-        """Movie only found in US without logo, fallback logo not found in TMDB"""
-
-        countries = ["fr", "us"]
-        self.provider.get_artworks.side_effect = [
-            (None, None, None, 1),
-            ("poster_url_us", "background_url_us", None, 1),
-        ]
-        self.localizer.get_localized_title.side_effect = [
-            "Captain America : Brave New World",
-            "Captain America : Brave New World",
-        ]
-        self.logo_provider.get_logo.return_value = None
-
-        self.artworks_retriever = ArtworksRetriever(
-            self.provider,
-            self.localizer,
-            countries,
-            fallback_logo_provider=self.logo_provider,
-        )
-
-        movie: Movie = {
-            "plex_movie_id": 1111,
-            "title": "Captain America : Brave New World",
-            "year": 2025,
-            "added_date": 1700000000,
-            "release_date": "2025-02-12",
-            "director": ["Julius Onah"],
-            "metadata_country": "fr",
-            "guid": None,
-            "tmdb_id": 1111,
-        }
-
-        artworks, _ = self.artworks_retriever.retrieve(movie)
-
-        expected_artworks = {
-            "poster": {
-                "url": "poster_url_us",
-                "country": "us",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "background": {
-                "url": "background_url_us",
-                "country": "us",
-                "title": "Captain America : Brave New World",
-                "source": "apple",
-            },
-            "logo": None,
-        }
-        self.assertEqual(artworks, expected_artworks)
-
-
-if __name__ == "__main__":
-    unittest.main()
+        logo_provider = Mock()
+        logo_provider.name = "tmdb"
+        logo_provider.get_logo.return_value = "fr-logo"
+        artworks, _ = self.retrieve(fallback_logo_provider=logo_provider)
+        logo_provider.get_logo.assert_called_once_with(1, "fr")
+        self.assertEqual(artworks["fallback_logo"]["title"], "Exemple")
+        self.assertEqual(ArtworksSelector(match_logo_poster=True).select(
+            artworks, self.movie
+        )["logo"]["url"], "fr-logo")

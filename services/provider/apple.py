@@ -1,42 +1,111 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from urllib.parse import urlsplit
 
-from client.apple_tv.extract import get_apple_tv_artworks
-from models.target import Target
-from services.provider.base import Provider
+import requests
+from bs4 import BeautifulSoup
 
-if TYPE_CHECKING:
-    from client.google.search_engine import SearchEngine
+from client.apple_tv.attributes import parse_attributes
+from client.apple_tv.extract import get_background_url, get_logo_url, get_poster_url
+from client.apple_tv.item import AppleTVItem
+from client.apple_tv.search_utils import normalize_url, parse_release_year
+from client.search import SearchUsage
+from models.artworks import ARTWORK_SLOTS, ArtworkSlot
+from utils.parsing import parse_html
+from utils.requests_utils import get_request
 
 
-class AppleProvider(Provider):
-    """Metadata source that combines iTunes and Apple TV data."""
+class AppleProvider:
+    name = "apple"
 
-    @property
-    def name(self) -> str:
-        return "apple"
+    def __init__(
+        self, fetch_page: Callable[[str], BeautifulSoup | None] | None = None
+    ) -> None:
+        self.fetch_page = fetch_page if fetch_page is not None else self._fetch_page
 
-    def __init__(self, search_engine: SearchEngine) -> None:
-        self.search_engine = search_engine
+    @staticmethod
+    def _fetch_page(url: str) -> BeautifulSoup | None:
+        response = get_request(url, timeout=20, raise_on_http_error=True)
+        return parse_html(response.text) if response is not None else None
+
+    def _get_page(
+        self, url: str, usage: SearchUsage, *, is_crew: bool = False
+    ) -> BeautifulSoup | None:
+        if urlsplit(url).netloc != "tv.apple.com" or not url.startswith("https://"):
+            return None
+        if is_crew:
+            usage.apple_crew_pages += 1
+        else:
+            usage.apple_title_pages += 1
+        try:
+            return self.fetch_page(url)
+        except requests.HTTPError as error:
+            status = error.response.status_code if error.response is not None else None
+            if status not in (404, 410):
+                usage.errors.append(f"Apple TV ({url}): HTTP {status}")
+        except requests.RequestException as error:
+            usage.errors.append(f"Apple TV ({url}): {type(error).__name__}")
+        return None
+
+    def _load_title_page(self, item: AppleTVItem, usage: SearchUsage) -> None:
+        if item.page is None and not item.page_unavailable:
+            item.url = normalize_url(item.url)
+            item.page = self._get_page(item.url, usage)
+            item.page_unavailable = item.page is None
+
+    def enrich(self, item: AppleTVItem, usage: SearchUsage) -> AppleTVItem | None:
+        """Attach the title page and project its metadata for scoring."""
+        if item.attributes is not None:
+            return item
+        self._load_title_page(item, usage)
+        attributes = parse_attributes(item.page) if item.page is not None else None
+        if not attributes:
+            return None
+
+        title = attributes.get("name")
+        directors = attributes.get("director")
+        if isinstance(directors, dict):
+            directors = [directors]
+        if not isinstance(directors, list):
+            directors = []
+
+        item.attributes = attributes
+        item.title = title if isinstance(title, str) else None
+        item.directors = tuple(
+            director["name"]
+            for director in directors
+            if isinstance(director, dict)
+            and isinstance(director.get("name"), str)
+            and director["name"].strip()
+        )
+        item.release_year = parse_release_year(attributes.get("datePublished"))
+        return item
 
     def get_artworks(
-        self,
-        title: str,
-        directors: list[str],
-        year: int,
-        country: str,
-        entity: str,
-    ) -> tuple[str | None, str | None, str | None, int]:
+        self, item: AppleTVItem, usage: SearchUsage
+    ) -> dict[ArtworkSlot, str | None]:
+        """Fill every artwork slot for this item, caching absent artwork as None."""
+        if item.artworks is None:
+            item.artworks = {}
+        missing: list[ArtworkSlot] = [slot for slot in ARTWORK_SLOTS if slot not in item.artworks]
+        if not missing:
+            return item.artworks
 
-        target = Target(title, directors, year, country, entity)
-
-        apple_tv_urls, search_count = self.search_engine.query(target)
-        for apple_tv_url in apple_tv_urls:
-            attributes, poster_url, background_url, logo_url = get_apple_tv_artworks(
-                apple_tv_url
-            )
-            if self.search_engine.validate(apple_tv_url, attributes, target):
-                return poster_url, background_url, logo_url, search_count
-
-        return None, None, None, search_count
+        self._load_title_page(item, usage)
+        page = item.page
+        try:
+            for slot in missing:
+                if page is None:
+                    item.artworks[slot] = None
+                elif slot == "poster":
+                    item.artworks[slot] = get_poster_url(
+                        page, item.url, fetch_collection=lambda url: self._get_page(url, usage, is_crew=True)
+                    )
+                elif slot == "background":
+                    item.artworks[slot] = get_background_url(page)
+                else:
+                    item.artworks[slot] = get_logo_url(page)
+        finally:
+            item.page = None
+        return item.artworks

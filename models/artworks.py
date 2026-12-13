@@ -1,4 +1,8 @@
-from typing import NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
+
+
+ArtworkSlot = Literal["poster", "background", "logo"]
+ARTWORK_SLOTS: tuple[ArtworkSlot, ...] = ("poster", "background", "logo")
 
 
 class Image(TypedDict):
