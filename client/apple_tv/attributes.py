@@ -47,8 +47,17 @@ def get_attributes(url: str) -> Attributes | None:
     if response is None:
         return None
 
-    parsed_page = parse_html(response.text)
+    parsed_page = parse_apple_tv_html(response.content)
     return parse_attributes(parsed_page)
+
+
+def parse_apple_tv_html(content: bytes) -> BeautifulSoup:
+    """Decode Apple pages as UTF-8 when valid, then fall back to HTML encoding detection."""
+    try:
+        html = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return parse_html(content)
+    return parse_html(html)
 
 
 def parse_attributes(
@@ -109,26 +118,33 @@ def _first_title_from_data(data: dict | list | None) -> dict | None:
 
 
 def _finalize(d: dict, strip_at_keys: bool) -> dict:
-    d = _fix_text_fields(d)
+    _fix_text_fields(d)
     if strip_at_keys:
         d = _strip_at_prefix(d)
     return d
 
 
 def _demojibake(s: str) -> str:
-    """Fix common UTF-8 mojibake (e.g., â → ’) with a safe best-effort pass."""
-    try:
-        return s.encode("latin1", "ignore").decode("utf-8", "ignore")
-    except Exception:
-        return s
+    """Repair text only when reversing a misdecode produces valid UTF-8."""
+    for encoding in ("latin-1", "cp1252"):
+        try:
+            return s.encode(encoding).decode("utf-8")
+        except UnicodeError:
+            continue
+    return s
 
 
-def _fix_text_fields(obj: dict) -> dict:
-    for k in ("name", "description"):
-        v = obj.get(k)
-        if isinstance(v, str):
-            obj[k] = _demojibake(v)
-    return obj
+def _fix_text_fields(obj: dict | list) -> None:
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            if key in ("name", "description") and isinstance(value, str):
+                obj[key] = _demojibake(value)
+            elif isinstance(value, (dict, list)):
+                _fix_text_fields(value)
+    else:
+        for value in obj:
+            if isinstance(value, (dict, list)):
+                _fix_text_fields(value)
 
 
 def _strip_at_prefix(obj):

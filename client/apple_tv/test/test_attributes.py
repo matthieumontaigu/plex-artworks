@@ -1,9 +1,27 @@
 import unittest
 
-from client.apple_tv.attributes import get_umc_id
+from client.apple_tv.attributes import get_umc_id, parse_attributes
+from utils.parsing import parse_html
 
 
 class TestAttributes(unittest.TestCase):
+    def test_repairs_metadata_without_losing_valid_unicode(self):
+        page = parse_html('''<script type="application/ld+json">
+        {"@type":"Movie", "name":"À voix basse — 東京",
+         "description":"Lâ€™histoire de Paris",
+         "director":[{"name":"MichaÃ«l Cohen"},{"name":"AurÃ©lie Saada"},
+                     {"name":"Céline Sciamma"}],
+         "actor":[{"name":"Åsa Larsson"}]}
+        </script>''')
+
+        attributes = parse_attributes(page)
+
+        self.assertEqual(attributes["name"], "À voix basse — 東京")
+        self.assertEqual(attributes["description"], "L’histoire de Paris")
+        self.assertEqual([director["name"] for director in attributes["director"]],
+                         ["Michaël Cohen", "Aurélie Saada", "Céline Sciamma"])
+        self.assertEqual(attributes["actor"][0]["name"], "Åsa Larsson")
+
     def test_get_umc_id(self):
         # Test case from docstring
         self.assertEqual(
