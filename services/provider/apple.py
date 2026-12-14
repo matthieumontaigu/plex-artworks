@@ -10,13 +10,12 @@ from urllib.parse import urlsplit
 import requests
 from bs4 import BeautifulSoup
 
-from client.apple_tv.attributes import parse_attributes
+from client.apple_tv.attributes import parse_apple_tv_html, parse_attributes
 from client.apple_tv.extract import get_background_url, get_logo_url, get_poster_url
 from client.apple_tv.item import AppleTVItem
 from client.apple_tv.search_utils import normalize_url, parse_release_year
 from client.search import SearchUsage
 from models.artworks import ARTWORK_SLOTS, ArtworkSlot
-from utils.parsing import parse_html
 from utils.requests_utils import get_request
 
 
@@ -39,7 +38,7 @@ class AppleProvider:
     @staticmethod
     def _fetch_page(url: str) -> BeautifulSoup | None:
         response = get_request(url, timeout=20, raise_on_http_error=True)
-        return parse_html(response.text) if response is not None else None
+        return parse_apple_tv_html(response.content) if response is not None else None
 
     def _wait_for_page_fetch(self) -> None:
         if not (self.min_interval_s or self.jitter_s):

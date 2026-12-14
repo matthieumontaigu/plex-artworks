@@ -27,7 +27,7 @@ class TestPosterCollections(unittest.TestCase):
     @patch("client.apple_tv.extract.time.sleep")
     @patch("client.apple_tv.extract.get_request")
     def test_regular_collection_success_skips_fallback(self, request, sleep):
-        request.return_value = SimpleNamespace(text=self.poster_html)
+        request.return_value = SimpleNamespace(content=self.poster_html.encode())
         self.assertEqual(self.get_poster(), "https://example.com/poster/2000x0w.jpg")
         request.assert_called_once_with(person_url_to_collection(self.person_url, "movie"))
         sleep.assert_not_called()
@@ -37,16 +37,16 @@ class TestPosterCollections(unittest.TestCase):
     def test_kids_collection_fallback(self, request, sleep):
         regular_responses = (
             None,
-            SimpleNamespace(text='<a href="/movie/umc.cmc.unrelated"></a>'),
-            SimpleNamespace(text=f'<a href="/{self.content_id}"></a>'),
-            SimpleNamespace(text=f'<a href="/{self.content_id}"><picture></picture></a>'),
+            SimpleNamespace(content=b'<a href="/movie/umc.cmc.unrelated"></a>'),
+            SimpleNamespace(content=f'<a href="/{self.content_id}"></a>'.encode()),
+            SimpleNamespace(content=f'<a href="/{self.content_id}"><picture></picture></a>'.encode()),
         )
         for entity in ("movie", "show"):
             for regular_response in regular_responses:
                 with self.subTest(entity=entity, response=regular_response):
                     request.reset_mock()
                     sleep.reset_mock()
-                    request.side_effect = [regular_response, SimpleNamespace(text=self.poster_html)]
+                    request.side_effect = [regular_response, SimpleNamespace(content=self.poster_html.encode())]
                     self.assertEqual(self.get_poster(entity), "https://example.com/poster/2000x0w.jpg")
                     self.assertEqual(request.call_args_list, [
                         call(person_url_to_collection(self.person_url, entity)),
@@ -57,7 +57,7 @@ class TestPosterCollections(unittest.TestCase):
     @patch("client.apple_tv.extract.time.sleep")
     @patch("client.apple_tv.extract.get_request")
     def test_missing_poster_respects_person_limit(self, request, sleep):
-        request.return_value = SimpleNamespace(text="")
+        request.return_value = SimpleNamespace(content=b"")
         self.assertIsNone(self.get_poster(max_persons=1))
         self.assertEqual(request.call_args_list, [
             call(person_url_to_collection(self.person_url, "movie")),

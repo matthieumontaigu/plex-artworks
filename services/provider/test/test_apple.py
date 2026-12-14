@@ -22,6 +22,19 @@ CREW_PAGE = """<a href="/us/movie/example/umc.cmc.example"><picture>
 
 
 class TestAppleProvider(unittest.TestCase):
+    @patch("services.provider.apple.get_request")
+    def test_enrichment_decodes_raw_utf8_even_with_wrong_response_encoding(self, request):
+        response = requests.Response()
+        response.encoding = "ISO-8859-1"
+        response._content = (TITLE_PAGE.replace("Example", "À voix basse — 東京")
+                             .replace("Jane Doe", "Michaël Cohen").encode("utf-8"))
+        request.return_value = response
+
+        item = AppleProvider().enrich(AppleTVItem(URL), SearchUsage())
+
+        self.assertEqual(item.title, "À voix basse — 東京")
+        self.assertEqual(item.directors, ("Michaël Cohen", "John Doe"))
+
     def test_title_and_crew_fetches_share_interval_and_jitter(self):
         now = 0.0
         fetches = []

@@ -5,14 +5,13 @@ from urllib.parse import urlparse, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 
-from client.apple_tv.attributes import Attributes, get_umc_id, parse_attributes
-from utils.parsing import parse_html
+from client.apple_tv.attributes import Attributes, get_umc_id, parse_apple_tv_html, parse_attributes
 from utils.requests_utils import get_request
 
 
 def fetch_apple_tv_page(url: str) -> BeautifulSoup | None:
     response = get_request(url)
-    return parse_html(response.text) if response is not None else None
+    return parse_apple_tv_html(response.content) if response is not None else None
 
 
 def get_apple_tv_artworks(
