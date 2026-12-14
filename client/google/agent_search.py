@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from itertools import islice
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 from client.apple_tv.scoring import AppleTVScorer
 from client.apple_tv.search_utils import normalize_url
@@ -118,7 +119,7 @@ class AgentSearchEngine(SearchEngine):
     def _iter_exact_title_matches(
         self, candidates: list[AppleTVItem], target: Target, country: str
     ) -> Iterator[tuple[str, AppleTVItem]]:
-        seen_urls: set[str] = set()
+        matches_by_id: dict[str, tuple[str, AppleTVItem]] = {}
         for candidate in candidates:
             if not self.scorer.exact_title_match(candidate, target, country):
                 continue
@@ -126,9 +127,13 @@ class AgentSearchEngine(SearchEngine):
                 candidate.url,
                 keep_language=not (country == "us" and candidate.language == "es"),
             )
-            if url not in seen_urls:
-                seen_urls.add(url)
-                yield url, candidate
+            parts = urlsplit(url)
+            content_id = parts.path.rsplit("/", 1)[-1]
+            previous = matches_by_id.get(content_id)
+            # Keep the first content ID's rank, preferring its default storefront URL.
+            if previous is None or (not parts.query and urlsplit(previous[0]).query):
+                matches_by_id[content_id] = url, candidate
+        yield from matches_by_id.values()
 
     def _search_candidates_by_country(
         self, target: Target, usage: SearchUsage

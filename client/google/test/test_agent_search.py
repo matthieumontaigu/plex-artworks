@@ -196,9 +196,10 @@ class SearchTest(unittest.TestCase):
         self.session.post.return_value = agent_response(
             (REMAKE, "Exemple 2 - Apple TV"),
             (FR, None),
-            (f"[Apple TV]({FR}?ctx_at=1)", "\u200eExemple - Apple TV"),
-            (FR, "Exemple"),
+            (f"[Apple TV]({FR}?l=en&ctx_at=1)", "\u200eExemple - Apple TV"),
             (second, "Exemple"),
+            (FR, "Exemple"),
+            (FR.replace("/exemple/", "/example/") + "?l=fr", "Exemple"),
             (third, "Exemple"),
             (fourth, "Exemple"),
         )
