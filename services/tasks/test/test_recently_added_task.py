@@ -1,10 +1,16 @@
 # services/tests/test_recently_added_task.py
 from __future__ import annotations
 
+import json
 import unittest
+from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, Mock, call, patch
 
+import requests
+
+from client.tmdb.api import TMDBAPIRequester
 from services.tasks.recently_added_task import RecentlyAddedTask
+from storage.movies_cache import MoviesCache
 
 
 class TestRecentlyAddedTask(unittest.TestCase):
@@ -130,6 +136,99 @@ class TestRecentlyAddedTask(unittest.TestCase):
             ],
             any_order=False,
         )
+
+
+class TestNetflixOnlyArtworkFilter(unittest.TestCase):
+    def setUp(self):
+        cache_dir = self.enterContext(TemporaryDirectory())
+        self.movie = {"title": "Movie", "plex_movie_id": 1, "added_date": 100}
+        plex_manager = Mock()
+        plex_manager.get_tmdb_id.return_value = 123
+        plex_manager.get_recently_added_movies.return_value = [self.movie]
+        self.artworks_updater = Mock()
+        self.artworks_updater.update.return_value = ("success", None, 1)
+        self.metadata_updater = Mock()
+        self.recent_cache = MoviesCache(cache_dir, "recently_added")
+        self.missing_cache = Mock()
+        self.task = RecentlyAddedTask(
+            plex_manager=plex_manager,
+            artworks_updater=self.artworks_updater,
+            metadata_updater=self.metadata_updater,
+            recently_added_cache=self.recent_cache,
+            missing_artworks_cache=self.missing_cache,
+            sleep_interval=0,
+            tmdb_requester=TMDBAPIRequester("dummy-key"),
+            countries=("fr", "us", "gb", "be"),
+        )
+        self.netflix_only = {
+            "FR": {
+                "link": "https://www.themoviedb.org/movie/123/watch?locale=FR",
+                "flatrate": [{"provider_id": 8}],
+            },
+            "US": {"flatrate": [{"provider_id": 8}, {"provider_id": 1796}]},
+            "GB": {"flatrate": [{"provider_id": 8}], "buy": []},
+            "BE": {"flatrate": [{"provider_id": 1796}]},
+        }
+
+    @staticmethod
+    def _response(results: dict) -> requests.Response:
+        response = requests.Response()
+        response.status_code = 200
+        response._content = json.dumps({"results": results}).encode()
+        return response
+
+    @patch("client.tmdb.api.requests.get")
+    def test_caches_netflix_only_movie_after_updating_release_date(self, request):
+        request.return_value = self._response(self.netflix_only)
+
+        def update_release_date(movie):
+            self.assertNotIn(movie, self.recent_cache)
+
+        self.metadata_updater.update_release_date.side_effect = update_release_date
+
+        self.task.run()
+        self.task.run()
+
+        request.assert_called_once_with(
+            "https://api.themoviedb.org/3/movie/123/watch/providers",
+            params={"api_key": "dummy-key"},
+            headers={"accept": "application/json"},
+            timeout=10,
+        )
+        self.artworks_updater.update.assert_not_called()
+        self.assertIn(self.movie, self.recent_cache)
+        self.missing_cache.add.assert_not_called()
+        self.metadata_updater.update_release_date.assert_called_once_with(self.movie)
+
+    @patch("client.tmdb.api.requests.get")
+    def test_searches_when_netflix_is_not_the_only_provider_in_every_country(self, request):
+        for belgium in (
+            None,
+            {"link": "https://www.themoviedb.org/movie/123/watch?locale=BE"},
+            {"flatrate": [{"provider_id": 9}]},
+            {"flatrate": [{"provider_id": 8}, {"provider_id": 9}]},
+            {"flatrate": [{"provider_id": 8}], "ads": [{"provider_id": 10}]},
+            {"flatrate": [{"provider_id": 8}], "buy": [{"provider_id": 2}]},
+            {"flatrate": [{"provider_id": 8}, {}]},
+        ):
+            with self.subTest(belgium=belgium):
+                results = self.netflix_only.copy()
+                if belgium is None:
+                    del results["BE"]
+                else:
+                    results["BE"] = belgium
+                request.return_value = self._response(results)
+                self.artworks_updater.update.reset_mock()
+
+                self.task.process_movie(self.movie)
+
+                self.artworks_updater.update.assert_called_once_with(self.movie, None)
+
+    @patch("client.tmdb.api.requests.get", side_effect=requests.exceptions.Timeout)
+    def test_searches_when_provider_lookup_times_out(self, _request):
+        self.task.process_movie(self.movie)
+
+        self.artworks_updater.update.assert_called_once_with(self.movie, None)
 
 
 if __name__ == "__main__":

@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
+from client.tmdb.parser import is_netflix_only_in_countries
 from services.search_quota import SearchQuota, search_quota_scope
 
 if TYPE_CHECKING:
     from client.plex.manager import PlexManager
+    from client.tmdb.api import TMDBAPIRequester
     from models.movie import Movie
     from services.artworks.updater import ArtworksUpdater
     from services.metadata.updater import MetadataUpdater
@@ -36,6 +39,8 @@ class RecentlyAddedTask:
         sleep_interval: float = 1.0,
         *,
         search_quota: SearchQuota | None = None,
+        tmdb_requester: TMDBAPIRequester | None = None,
+        countries: Iterable[str] = (),
     ) -> None:
         self.plex_manager = plex_manager
         self.artworks_updater = artworks_updater
@@ -44,6 +49,8 @@ class RecentlyAddedTask:
         self.recent_cache = recently_added_cache
         self.missing_cache = missing_artworks_cache
         self.search_quota = search_quota
+        self.tmdb_requester = tmdb_requester
+        self.countries = tuple(countries)
 
     def run(self) -> None:
         self.recent_cache.load()
@@ -79,6 +86,19 @@ class RecentlyAddedTask:
             return
 
         movie["tmdb_id"] = tmdb_id
+        if self.tmdb_requester is not None and self.countries:
+            watch_providers = self.tmdb_requester.get_movie_watch_providers(tmdb_id)
+            if is_netflix_only_in_countries(watch_providers, self.countries):
+                logger.info(
+                    "Skipping artwork search for %s: Netflix is the sole provider in %s "
+                    "according to JustWatch via TMDB",
+                    movie["title"],
+                    ", ".join(self.countries),
+                )
+                self.metadata_updater.update_release_date(movie)
+                self.recent_cache.add(movie)
+                return
+
         status, artworks, search_count = self.artworks_updater.update(movie, None)
         logger.debug(f"Search queries used for '{movie['title']}': {search_count}")
 
