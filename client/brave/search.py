@@ -161,7 +161,7 @@ class BraveSearchEngine(SearchEngine):
         for country, candidates in candidates_by_country.items():
             item = self.scorer.best_match(candidates, target, country)
             matches[country] = (
-                replace(item, url=normalize_url(item.url)) if item else None
+                replace(item, url=normalize_url(item.url, country=country)) if item else None
             )
             if item is not None:
                 logger.info(

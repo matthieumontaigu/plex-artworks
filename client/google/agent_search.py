@@ -123,10 +123,7 @@ class AgentSearchEngine(SearchEngine):
         for candidate in candidates:
             if not self.scorer.exact_title_match(candidate, target, country):
                 continue
-            url = normalize_url(
-                candidate.url,
-                keep_language=not (country == "us" and candidate.language == "es"),
-            )
+            url = normalize_url(candidate.url, country=country)
             parts = urlsplit(url)
             content_id = parts.path.rsplit("/", 1)[-1]
             previous = matches_by_id.get(content_id)

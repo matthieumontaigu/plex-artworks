@@ -368,6 +368,18 @@ class TestCachedAppleTVRetry(unittest.TestCase):
         self.search.query.assert_not_called()
         self.assertEqual(self.localizer.mock_calls, [])
 
+    @patch("services.provider.apple.get_logo_url", return_value="https://example.com/us-logo.png")
+    def test_cached_us_page_drops_spanish_override_before_fetching_and_saving(self, extract_logo):
+        self.updater.retriever.countries_priority = ["us", "fr"]
+        url = self.apple_url.replace("/fr/", "/us/")
+        self.movie["apple_tv_url"] = url + "?l=es"
+
+        self.updater.update(self.movie, None)
+
+        self.fetch.assert_called_once_with(url)
+        self.search.query.assert_not_called()
+        self.assertEqual(self.movie["apple_tv_url"], url)
+
     def test_empty_cached_page_falls_back_to_search_and_saves_match_without_upload(self):
         self.movie["apple_tv_url"] = self.apple_url
         replacement = self.apple_url.replace("cmc.example", "cmc.new")

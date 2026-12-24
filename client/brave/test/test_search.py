@@ -11,7 +11,9 @@ from client.brave.parser import parse_brave_item
 from client.brave.search import BraveSearchEngine
 from client.search import SearchUsage
 from models.target import Target
+from services.artworks.retriever import ArtworksRetriever
 from services.provider.apple import AppleProvider
+from utils.parsing import parse_html
 
 
 FIXTURE = Path(__file__).with_name("fixtures") / "masters_of_the_universe_response.txt"
@@ -84,6 +86,29 @@ class TestBraveSearch(unittest.TestCase):
             '"La Bataille de Gaulle : L’Age de fer" OR "De Gaulle: Resistance"',
         )
         self.assertEqual(target.localized_titles["fr"], "La Bataille de Gaulle : L’Âge de fer")
+
+    def test_fetches_and_retains_us_match_without_spanish_override(self):
+        url = "https://tv.apple.com/us/movie/the-weight/umc.cmc.1tcg4kjcm3liehzk4et1sh7lp"
+        movie = {
+            "title": "Les Contrebandiers", "metadata_country": "fr",
+            "year": 2026, "director": ["Padraic McKinley"],
+        }
+        self.response.json.return_value = {"web": {"results": [{
+            "url": url + "?l=es",
+            "movie": {
+                "name": "The Weight", "release": "2026",
+                "directors": [{"name": "Padraic McKinley"}],
+            },
+        }]}}
+        localizer = Mock()
+        localizer.get_localized_titles.return_value = {"fr": movie["title"], "us": "The Weight"}
+        fetch = Mock(return_value=parse_html("<html></html>"))
+        retriever = ArtworksRetriever(AppleProvider(fetch), localizer, ["fr", "us"], self.engine)
+
+        _, _, retained_url = retriever.retrieve(movie)
+
+        fetch.assert_called_once_with(url)
+        self.assertEqual(retained_url, url)
 
     def test_preserves_punctuation_while_stripping_query_accents(self):
         self.assertEqual(self.engine._build_query(["Ça… (déjà-vu)"]), '"Ca… (deja-vu)"')

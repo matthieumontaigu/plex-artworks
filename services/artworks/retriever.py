@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from client.apple_tv.item import AppleTVItem
 from client.apple_tv.scoring import candidate_country
+from client.apple_tv.search_utils import normalize_url
 from client.search import SearchUsage
 from models.artworks import ARTWORK_SLOTS, Artworks, Image, build_image
 from models.target import Target
@@ -76,7 +77,8 @@ class ArtworksRetriever:
         country = self.countries_priority[0]
         usage = SearchUsage()
         item = AppleTVItem(
-            url, title=movie["title"] if country == movie["metadata_country"] else None
+            normalize_url(url, country=country),
+            title=movie["title"] if country == movie["metadata_country"] else None,
         )
         try:
             slots = self.provider.get_artworks(item, usage)

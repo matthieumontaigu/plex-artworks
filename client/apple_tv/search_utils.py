@@ -54,10 +54,14 @@ def parse_release_year(value: str | None) -> int | None:
     return int(match.group()) or None
 
 
-def normalize_url(url: str, *, keep_language: bool = True) -> str:
+def normalize_url(
+    url: str, *, keep_language: bool = True, country: str | None = None
+) -> str:
     parts = urlsplit(url)
     language = [
         (key, value) for key, value in parse_qsl(parts.query)
         if keep_language and key == "l"
     ]
+    if country == "us" and language and language[0] == ("l", "es"):
+        language = []
     return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/"), urlencode(language), ""))
