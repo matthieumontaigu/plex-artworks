@@ -112,6 +112,8 @@ python -m services.main --config-path /path/to/config.json
 
 ## Artwork search
 
+For recently added movies, the scheduler checks the configured artwork storefronts against JustWatch availability from TMDB. It skips the artwork search when Netflix is the only provider listed in every storefront, counting streaming, rentals, and purchases. Missing country data or a failed lookup lets the search proceed. After updating a skipped movie's release date, the scheduler adds it to the recently added cache so it checks availability only once per addition.
+
 Brave sends one Web Search query with the localized titles and storefronts. It removes accents from query titles and keeps punctuation such as colons and apostrophes. It ranks the results using the metadata in the Brave response and returns the best match per storefront. The retriever fetches artwork from the winning pages as needed.
 
 Agent Search uses one query per storefront. It enriches and scores distinct exact-title matches in search order, stopping at the first candidate with the highest possible score or after three enrichment attempts. Each candidate carries its Apple TV page while it is scored. The winner uses that page for artwork extraction, then keeps its metadata and artwork and releases the page. Agent Search searches the next storefront only while artwork is missing.

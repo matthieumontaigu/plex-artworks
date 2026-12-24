@@ -186,6 +186,8 @@ if __name__ == "__main__":
         missing_artworks_cache,
         sleep_interval,
         search_quota=search_quota,
+        tmdb_requester=tmdb_requester,
+        countries=storefronts.keys(),
     )
 
     missing_artworks_task = MissingArtworksTask(
