@@ -1,4 +1,7 @@
+from collections.abc import Collection
 from typing import TypedDict, cast
+
+_NETFLIX_PROVIDER_IDS = {8, 175, 1796}  # Netflix, Netflix Kids, Netflix Standard with Ads
 
 """
 {
@@ -57,3 +60,29 @@ def get_first_release_date(
         if t in by_type:
             return by_type[t]
     return None
+
+
+def is_netflix_only_in_countries(response: dict, countries: Collection[str]) -> bool:
+    results = response.get("results")
+    return bool(countries) and isinstance(results, dict) and all(
+        _has_only_netflix(results.get(country.upper())) for country in countries
+    )
+
+
+def _has_only_netflix(country_result: object) -> bool:
+    if not isinstance(country_result, dict):
+        return False
+
+    found_netflix = False
+    for offer_type, offers in country_result.items():
+        if offer_type == "link":
+            continue
+        if not isinstance(offers, list):
+            return False
+        for offer in offers:
+            provider_id = offer.get("provider_id") if isinstance(offer, dict) else None
+            if type(provider_id) is not int or provider_id not in _NETFLIX_PROVIDER_IDS:
+                return False
+            found_netflix = True
+
+    return found_netflix
