@@ -117,10 +117,14 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         PlexUpdater.get_plex_id(args.plex_url)
-        if args.command == "apple":
-            _split_service_url(args.apple_url, "tv.apple.com")
     except ValueError as error:
         parser.error(str(error))
+
+    if args.command == "apple":
+        try:
+            _split_service_url(args.apple_url, "tv.apple.com")
+        except ValueError as error:
+            parser.error(f"{error}\nReceived --apple-url: {args.apple_url!a}")
 
     config = load_json_file(args.config_path)
     plex_manager = PlexManager(**config["plex"])
