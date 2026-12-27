@@ -37,7 +37,7 @@ class PlexUpdater:
         logo: bool = True,
     ) -> None:
         id = self.get_plex_id(plex_url)
-        _split_service_url(apple_tv_url, "tv.apple.com")
+        apple_tv_url = self.parse_apple_tv_url(apple_tv_url)
         _, poster_url, background_url, logo_url = get_apple_tv_artworks(apple_tv_url)
         if poster:
             self.upload_image(id, "poster", poster_url)
@@ -56,6 +56,22 @@ class PlexUpdater:
     def upload_logo_from_url(self, plex_url: str, logo_url: str) -> None:
         id = self.get_plex_id(plex_url)
         self.plex_manager.upload_logo(id, logo_url)
+
+    @staticmethod
+    def parse_apple_tv_url(url: str) -> str:
+        """Validate an Apple TV URL and handle duplicate Safari shares.
+
+        Apple Shortcuts can receive an Apple TV URL shared from Safari twice
+        in one string, separated by a newline. Keep the first copy. Shares
+        from the Apple TV app arrive as a single URL.
+        """
+        if isinstance(url, str):
+            first_url, newline, second_url = url.partition("\n")
+            if newline and first_url == second_url:
+                url = first_url
+
+        _split_service_url(url, "tv.apple.com")
+        return url
 
     @staticmethod
     def get_plex_id(url: str) -> int:
@@ -122,7 +138,7 @@ if __name__ == "__main__":
 
     if args.command == "apple":
         try:
-            _split_service_url(args.apple_url, "tv.apple.com")
+            args.apple_url = PlexUpdater.parse_apple_tv_url(args.apple_url)
         except ValueError as error:
             parser.error(f"{error}\nReceived --apple-url: {args.apple_url!a}")
 
