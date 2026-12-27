@@ -170,18 +170,18 @@ Examples:
 ```bash
 python tools/plex_updater.py apple \
   --config-path /path/to/config.json \
-  --plex-url "https://app.plex.tv/desktop#!/server/<server-id>/details?key=metadata%2F123456&..." \
+  --plex-url "https://app.plex.tv/desktop/#!/server/<server-id>/details?key=%2Flibrary%2Fmetadata%2F123456" \
   --apple-url "https://tv.apple.com/<locale>/movie/<slug>/<id>"
 ```
 
 ```bash
 python tools/plex_updater.py logo \
   --config-path /path/to/config.json \
-  --plex-url "https://app.plex.tv/desktop#!/server/<server-id>/details?key=metadata%2F123456&..." \
+  --plex-url "https://app.plex.tv/desktop/#!/server/<server-id>/details?key=%2Flibrary%2Fmetadata%2F123456" \
   --logo-url "https://example.com/logo.png"
 ```
 
-The Plex URL must contain the encoded metadata key so the script can extract the numeric Plex item id.
+Use an HTTPS Plex item details URL on `app.plex.tv` with a `key` containing the numeric Plex item ID. The `apple` command also requires an HTTPS URL on `tv.apple.com`.
 
 ## Development notes
 

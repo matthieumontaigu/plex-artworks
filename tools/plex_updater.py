@@ -1,10 +1,26 @@
 import logging
 import re
+from urllib.parse import SplitResult, parse_qs, urlsplit
 
 from client.apple_tv.extract import get_apple_tv_artworks
 from client.plex.manager import PlexManager
 
 logger = logging.getLogger(__name__)
+
+
+def _split_service_url(url: str, domain: str) -> SplitResult:
+    error_message = f"Expected an HTTPS URL string on {domain}."
+    if not isinstance(url, str) or re.search(r"[\s\\\x00-\x1f\x7f]", url):
+        raise ValueError(error_message)
+
+    try:
+        parts = urlsplit(url)
+    except ValueError as error:
+        raise ValueError(error_message) from error
+
+    if parts.scheme != "https" or parts.netloc.lower() != domain:
+        raise ValueError(error_message)
+    return parts
 
 
 class PlexUpdater:
@@ -21,6 +37,7 @@ class PlexUpdater:
         logo: bool = True,
     ) -> None:
         id = self.get_plex_id(plex_url)
+        _split_service_url(apple_tv_url, "tv.apple.com")
         _, poster_url, background_url, logo_url = get_apple_tv_artworks(apple_tv_url)
         if poster:
             self.upload_image(id, "poster", poster_url)
@@ -41,12 +58,20 @@ class PlexUpdater:
         self.plex_manager.upload_logo(id, logo_url)
 
     @staticmethod
-    def get_plex_id(url):
-        match = re.search(r"metadata%2F(\d+)&", url)
-        if match:
-            return int(match.group(1))
-        else:
-            raise ValueError("No integer found in the URL")
+    def get_plex_id(url: str) -> int:
+        parts = _split_service_url(url, "app.plex.tv")
+        route, _, query = parts.fragment.partition("?")
+        if parts.path not in {"/desktop", "/desktop/"} or not re.fullmatch(
+            r"!/server/[^/#]+/details", route
+        ):
+            raise ValueError("Plex URL must point to a Plex web item details page.")
+
+        keys = parse_qs(query, keep_blank_values=True).get("key", [])
+        if len(keys) == 1:
+            match = re.fullmatch(r"/library/metadata/([0-9]+)", keys[0])
+            if match:
+                return int(match.group(1))
+        raise ValueError("Plex URL must contain one /library/metadata/<numeric ID> key.")
 
 
 if __name__ == "__main__":
@@ -90,6 +115,13 @@ if __name__ == "__main__":
     )
 
     args = parser.parse_args()
+    try:
+        PlexUpdater.get_plex_id(args.plex_url)
+        if args.command == "apple":
+            _split_service_url(args.apple_url, "tv.apple.com")
+    except ValueError as error:
+        parser.error(str(error))
+
     config = load_json_file(args.config_path)
     plex_manager = PlexManager(**config["plex"])
     plex_updater = PlexUpdater(plex_manager)
